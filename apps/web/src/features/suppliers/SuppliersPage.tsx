@@ -1,7 +1,7 @@
 import type { SourceDocumentView, SupplierType, SupplierView } from '@marafiq/shared';
+import { Download, Plus, Search } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Icon } from '../../components/admin-icons';
 import { Alert, Button, Success } from '../../components/admin-ui';
 import { useResource } from '../../hooks/useResource';
 import { api } from '../../lib/api';
@@ -137,7 +137,7 @@ export function SuppliersPage() {
             onClick={() => addForm.current?.querySelector('input')?.focus()}
             className={`inline-flex min-h-11 items-center gap-2 rounded-md bg-emerald-800 px-4 text-sm font-semibold text-white hover:bg-emerald-900 ${FOCUS}`}
           >
-            <Icon name="plus" className="size-4" />
+            <Plus className="size-4.5" />
             {t('admin.suppliers.new')}
           </button>
           <button
@@ -146,7 +146,7 @@ export function SuppliersPage() {
             onClick={exportCsv}
             className={`${CONTROL} inline-flex items-center gap-2 disabled:opacity-60`}
           >
-            <Icon name="download" className="size-4" />
+            <Download className="size-4.5" />
             {t('admin.suppliers.export')}
           </button>
         </div>
@@ -201,7 +201,7 @@ export function SuppliersPage() {
             </div>
             <div className="flex flex-wrap gap-2">
               <div className="flex min-w-56 flex-1 items-center gap-2 rounded-md border border-slate-300 bg-white px-3">
-                <Icon name="search" className="size-4" />
+                <Search className="size-4.5" />
                 <input
                   type="search"
                   aria-label={t('admin.suppliers.search')}

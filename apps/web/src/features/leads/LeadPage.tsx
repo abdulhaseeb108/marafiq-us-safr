@@ -1,5 +1,12 @@
-import { formatMinor, type Assignee, type LeadDetail, type QuoteDetail } from '@marafiq/shared';
+import {
+  cityWithCode,
+  formatMinor,
+  type Assignee,
+  type LeadDetail,
+  type QuoteDetail,
+} from '@marafiq/shared';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiRequestError, api } from '../../lib/api';
@@ -144,7 +151,8 @@ export function LeadPage() {
     <div className="space-y-8">
       <div>
         <p className="text-sm">
-          <Link to="/admin/leads" className="underline">
+          <Link to="/admin/leads" className="inline-flex items-center gap-1 underline">
+            <ArrowLeft className="size-4.5 rtl:-scale-x-100" />
             {t('admin.leads.back')}
           </Link>
         </p>
@@ -220,7 +228,7 @@ export function LeadPage() {
               adults: trip.travelers.adults,
               children: trip.travelers.children,
               infants: trip.travelers.infants,
-              from: trip.departureCity || '—',
+              from: trip.departureCity ? cityWithCode(trip.departureCity) : '—',
             })}
           </p>
           {!!trip.travelers.childrenWithoutBed && (

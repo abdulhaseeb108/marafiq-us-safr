@@ -37,8 +37,11 @@ async function staffPage(browser: Browser): Promise<Page> {
 test('inquiry to accepted quote, with a replaced version', async ({ page: customer, browser }) => {
   // 1. Customer prices a trip (T1 with own flights) and asks for a quote.
   await customer.goto('/umrah');
-  await customer.getByLabel('Departure city').selectOption({ label: 'Other city' });
-  await customer.getByLabel('Arrival date in Saudi Arabia').fill(ARRIVAL);
+  await customer.getByRole('button', { name: 'Show all cities' }).click();
+  await customer.getByRole('option', { name: 'Other city' }).click();
+  await customer
+    .getByLabel('Arrival date in Saudi Arabia')
+    .fill(ARRIVAL.split('-').reverse().join('/'));
   await customer.getByLabel('Nights in Makkah').fill('3');
   await customer.getByLabel('Nights in Madinah').fill('2');
   await customer.getByRole('radio', { name: /^Quad/ }).check();
@@ -107,7 +110,7 @@ test('inquiry to accepted quote, with a replaced version', async ({ page: custom
   await expect(customer.locator('body')).not.toContainText(/\bbooked\b/i);
 
   // 6. Staff see the lead accepted.
-  await staff.getByRole('link', { name: `← Lead ${reference}` }).click();
+  await staff.getByRole('link', { name: `Lead ${reference}` }).click();
   await expect(
     staff.getByRole('heading', { name: `${reference} · Accepted (request)` }),
   ).toBeVisible();

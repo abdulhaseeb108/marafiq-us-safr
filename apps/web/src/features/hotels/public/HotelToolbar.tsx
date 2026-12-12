@@ -1,33 +1,10 @@
+import { ArrowUpDown, BedDouble, CalendarDays, Check, MapPin, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { City, PublicHotelRate } from '@marafiq/shared';
 import { focusRing } from '../../../components/public-ui';
 import { formatDay } from '../../../lib/format';
 import { MAX_DISTANCES, ROOM_TYPES, type Filters, type RoomType } from './hotel-view';
-
-const ICONS = {
-  distance:
-    'M12 21s-7-6.1-7-11a7 7 0 0 1 14 0c0 4.9-7 11-7 11Zm0-8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
-  room: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm-6 9a6 6 0 0 1 12 0M16 4.5a3.5 3.5 0 0 1 0 6.5m2 3a6 6 0 0 1 3 6',
-  dates: 'M4 6h16v15H4zM4 10h16M8 3v5M16 3v5',
-  sort: 'M8 4v16m0 0-4-4m4 4 4-4M16 20V4m0 0-4 4m4-4 4 4',
-  search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13Zm5-1.5L21 21',
-};
-
-function Icon({ path }: { path: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      className="size-5 shrink-0 text-ink-2"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-    >
-      <path d={path} />
-    </svg>
-  );
-}
 
 const box =
   'flex min-h-14 items-center gap-2 rounded-xl border border-rule bg-paper-2 px-3 py-1 text-ink';
@@ -102,7 +79,7 @@ export function HotelToolbar({
 
   return (
     <div className="space-y-3">
-      <div className="inline-flex flex-wrap gap-1 rounded-full bg-paper-3 p-1">
+      <div className="flex gap-1 rounded-full bg-paper-3 p-1 sm:inline-flex">
         {CITIES.filter((value) => counts[value] > 0).map((value) => (
           <button
             key={value}
@@ -113,11 +90,11 @@ export function HotelToolbar({
               // Pack dates differ between the cities' hotels.
               change({ packageId: null });
             }}
-            className={`min-h-11 rounded-full px-5 text-sm font-semibold ${focusRing} ${
+            className={`min-h-11 flex-auto rounded-full px-2 text-sm font-semibold sm:flex-none sm:px-5 ${focusRing} ${
               value === city ? 'bg-accent text-accent-ink' : 'text-ink-2'
             }`}
           >
-            {value === city && <span aria-hidden="true">✓ </span>}
+            {value === city && <Check className="me-1 inline size-4.5 align-text-bottom" />}
             {t(`calc.city.${value}`)}{' '}
             <span className="font-normal">({t('hotels.count', { count: counts[value] })})</span>
           </button>
@@ -126,7 +103,7 @@ export function HotelToolbar({
       <div className="flex flex-wrap gap-2">
         <Filter
           label={t('hotels.filter.distance')}
-          icon={<Icon path={ICONS.distance} />}
+          icon={<MapPin className="text-ink-2" />}
           value={String(filters.maxDistance ?? '')}
           onChange={(v) => change({ maxDistance: v === '' ? null : Number(v) })}
           options={[
@@ -139,7 +116,7 @@ export function HotelToolbar({
         />
         <Filter
           label={t('hotels.filter.roomType')}
-          icon={<Icon path={ICONS.room} />}
+          icon={<BedDouble className="text-ink-2" />}
           value={filters.roomType ?? ''}
           onChange={(v) => change({ roomType: v === '' ? null : (v as RoomType) })}
           options={[
@@ -149,7 +126,7 @@ export function HotelToolbar({
         />
         <Filter
           label={t('hotels.filter.dates')}
-          icon={<Icon path={ICONS.dates} />}
+          icon={<CalendarDays className="text-ink-2" />}
           value={filters.packageId ?? ''}
           onChange={(v) => change({ packageId: v || null })}
           options={[
@@ -166,7 +143,7 @@ export function HotelToolbar({
         />
         <Filter
           label={t('hotels.filter.sort')}
-          icon={<Icon path={ICONS.sort} />}
+          icon={<ArrowUpDown className="text-ink-2" />}
           value={filters.sort}
           onChange={(v) => change({ sort: v as Filters['sort'] })}
           options={[
@@ -175,7 +152,7 @@ export function HotelToolbar({
           ]}
         />
         <div className={`${box} min-w-48 flex-1 lg:ms-auto lg:max-w-64`}>
-          <Icon path={ICONS.search} />
+          <Search className="text-ink-2" />
           <input
             type="search"
             aria-label={t('hotels.search')}

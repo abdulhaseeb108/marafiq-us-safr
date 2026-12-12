@@ -51,14 +51,17 @@ describe('home page', () => {
     const user = userEvent.setup();
     renderHome();
 
-    await user.selectOptions(screen.getByRole('combobox', { name: en.language.label }), 'اردو');
+    const trigger = (label: string) =>
+      screen.getByRole('button', { name: new RegExp(`^${label}:`) });
+    await user.click(trigger(en.language.label));
+    await user.click(screen.getByRole('menuitemradio', { name: /اردو/ }));
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(ur.home.title);
     expect(document.documentElement.dir).toBe('rtl');
     expect(document.documentElement.lang).toBe('ur');
-    const language = screen.getByRole('combobox', { name: ur.language.label });
-    expect(language).toHaveTextContent('اردو');
+    expect(trigger(ur.language.label)).toHaveTextContent('اردو');
 
-    await user.selectOptions(language, 'English');
+    await user.click(trigger(ur.language.label));
+    await user.click(screen.getByRole('menuitemradio', { name: /English/ }));
     expect(document.documentElement.dir).toBe('ltr');
   });
 

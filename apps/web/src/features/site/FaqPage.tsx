@@ -1,3 +1,4 @@
+import { Minus, Plus } from 'lucide-react';
 import { Accordion } from '@base-ui/react/accordion';
 import { useTranslation } from 'react-i18next';
 import { SplitPage, focusRing } from '../../components/public-ui';
@@ -30,8 +31,8 @@ export function FaqPage() {
               >
                 {t(`faq.items.${key}.q`)}
                 <span aria-hidden="true" className="text-accent-text">
-                  <span className="group-data-panel-open:hidden">+</span>
-                  <span className="hidden group-data-panel-open:inline">−</span>
+                  <Plus className="group-data-panel-open:hidden" />
+                  <Minus className="hidden group-data-panel-open:block" />
                 </span>
               </Accordion.Trigger>
             </Accordion.Header>

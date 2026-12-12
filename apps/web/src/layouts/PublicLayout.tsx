@@ -1,3 +1,4 @@
+import { Menu, X } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
@@ -68,8 +69,9 @@ function Header() {
           aria-expanded={open}
           aria-controls={menuId}
           onClick={() => setOpen((value) => !value)}
-          className={`min-h-11 min-w-11 rounded-full border border-field px-4 text-sm lg:hidden ${focus}`}
+          className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full border border-field px-4 text-sm lg:hidden ${focus}`}
         >
+          {open ? <X className="size-4.5" /> : <Menu className="size-4.5" />}
           {t('site.menu')}
         </button>
       </div>

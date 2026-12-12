@@ -1,20 +1,29 @@
 import type { PublicFromPrice } from '@marafiq/shared';
+import { ArrowRight } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { useCurrency } from '../../../components/CurrencyContext';
 import { buttonPrimary, focusRing } from '../../../components/public-ui';
 import { ltr, priceText } from '../../../lib/format';
+import { photoFor, type HotelPhotoSource } from './hotel-photos';
 import { ROOM_TYPES, amountOf, type HotelView } from './hotel-view';
 import { PackRate, RequestPriceLink } from './PackRate';
 
 /**
- * No photo has been supplied for the hotel. A drawing, so it is not taken for the building;
- * what is known about the hotel is written over it.
+ * A photo of the city, not of this hotel: the page says so and credits it once, below the
+ * list. What is known about the hotel is written over it.
  */
-function HotelPhoto({ badges }: { badges: string[] }) {
+function HotelPhoto({ photo, badges }: { photo: HotelPhotoSource; badges: string[] }) {
   return (
-    <div className="relative flex min-h-36 items-center justify-center self-stretch bg-paper-3 text-muted">
+    <div className="relative min-h-44 self-stretch bg-paper-3">
+      <img
+        src={photo.src}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        className="absolute inset-0 size-full object-cover"
+      />
       <ul className="absolute start-2 top-2 flex flex-col items-start gap-1">
         {badges.map((badge) => (
           <li key={badge} className="rounded-full bg-paper-2 px-2 py-1 text-xs text-ink">
@@ -22,16 +31,6 @@ function HotelPhoto({ badges }: { badges: string[] }) {
           </li>
         ))}
       </ul>
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 48 48"
-        className="mt-8 size-14"
-        fill="none"
-        stroke="currentColor"
-      >
-        <path d="M10 42V12l14-6 14 6v30M4 42h40M20 42v-8h8v8" strokeWidth="2" />
-        <path d="M16 18h4M28 18h4M16 26h4M28 26h4" strokeWidth="3" />
-      </svg>
     </div>
   );
 }
@@ -93,7 +92,7 @@ function RoomPrices({ view }: { view: HotelView }) {
   );
 }
 
-export function HotelCard({ view }: { view: HotelView }) {
+export function HotelCard({ view, position }: { view: HotelView; position: number }) {
   const { t, i18n } = useTranslation();
   const { hotel, price } = view;
   const [open, setOpen] = useState(false);
@@ -101,6 +100,7 @@ export function HotelCard({ view }: { view: HotelView }) {
   return (
     <li className="grid overflow-hidden rounded-2xl border border-rule bg-paper-2 sm:grid-cols-[11rem_1fr] lg:grid-cols-[13rem_1fr_13rem]">
       <HotelPhoto
+        photo={photoFor(hotel.city, position)}
         badges={[
           ...(hotel.distanceMeters !== null
             ? [
@@ -108,7 +108,10 @@ export function HotelCard({ view }: { view: HotelView }) {
                   meters: ltr(hotel.distanceMeters.toLocaleString('en-US'), i18n.language),
                 }),
               ]
-            : []),
+            : // With no figure, the supplier's own wording is the only distance there is.
+              hotel.distanceNote
+              ? [hotel.distanceNote]
+              : []),
           ...(hotel.transport !== 'unknown' ? [t(`hotels.badge.${hotel.transport}`)] : []),
         ]}
       />
@@ -116,16 +119,7 @@ export function HotelCard({ view }: { view: HotelView }) {
         <h3 className="text-xl" lang="en" dir="auto">
           {hotel.name}
         </h3>
-        <p className="text-sm text-ink-2">
-          {hotel.distanceNote ||
-            (hotel.distanceMeters !== null
-              ? t('hotels.distance', {
-                  meters: ltr(hotel.distanceMeters.toLocaleString('en-US'), i18n.language),
-                })
-              : t('hotels.distanceUnknown'))}
-          {' · '}
-          {t(`hotels.transport.${hotel.transport}`)}
-        </p>
+        <p className="text-sm text-ink-2">{t(`hotels.transport.${hotel.transport}`)}</p>
         {!hotel.onRequestOnly && <RoomPrices view={view} />}
       </div>
       <div className="flex flex-col items-start gap-3 p-4 sm:col-start-2 lg:col-start-3 lg:items-stretch lg:border-s lg:border-rule lg:text-end">
@@ -142,11 +136,12 @@ export function HotelCard({ view }: { view: HotelView }) {
                 unit={t(view.perRoom ? 'hotels.perRoomNight' : 'hotels.perPersonNight')}
               />
             )}
-            <Link to={`/umrah?${hotel.city}Hotel=${hotel.id}`} className={buttonPrimary}>
+            <Link
+              to={`/umrah?${hotel.city}Hotel=${hotel.id}`}
+              className={`${buttonPrimary} whitespace-nowrap`}
+            >
               {t('hotels.calculate')}
-              <span aria-hidden="true" className="ms-2 rtl:-scale-x-100">
-                →
-              </span>
+              <ArrowRight className="ms-2 size-4.5 rtl:-scale-x-100" />
             </Link>
           </>
         )}

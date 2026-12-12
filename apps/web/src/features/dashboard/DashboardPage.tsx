@@ -1,4 +1,14 @@
 import type { DashboardSummary } from '@marafiq/shared';
+import {
+  ArrowRight,
+  ArrowRightLeft,
+  CalendarClock,
+  Clock,
+  FileText,
+  Plus,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
@@ -6,7 +16,6 @@ import { api } from '../../lib/api';
 import { useAuth } from '../auth/AuthContext';
 import { menuFor } from '../../layouts/menu';
 import { Alert, Button, errorText } from '../../components/admin-ui';
-import { Icon, type IconName } from '../../components/admin-icons';
 import { RecentSheets } from './RecentSheets';
 
 /** The main way on from a card; the arrow turns round in Urdu. */
@@ -14,9 +23,7 @@ function CardLink({ to, children }: { to: string; children: ReactNode }) {
   return (
     <Link to={to} className={`${LINK} gap-2 no-underline hover:underline`}>
       {children}
-      <span aria-hidden="true" className="rtl:-scale-x-100">
-        →
-      </span>
+      <ArrowRight className="size-4.5 rtl:-scale-x-100" />
     </Link>
   );
 }
@@ -30,14 +37,14 @@ const LINK =
 /** One dashboard figure with its explanation, its rows and a way into the full page. */
 function Card({
   id,
-  icon,
+  icon: CardIcon,
   title,
   count,
   children,
   action,
 }: {
   id: string;
-  icon: IconName;
+  icon: LucideIcon;
   title: string;
   /** Omitted for the card that shows a single item instead of a count. */
   count?: string;
@@ -50,7 +57,7 @@ function Card({
       className="flex min-w-0 flex-col rounded-lg border border-slate-200 bg-white p-5 shadow-sm"
     >
       <span className="mb-4 flex size-12 items-center justify-center rounded-md bg-emerald-100">
-        <Icon name={icon} className="size-6" />
+        <CardIcon className="size-6" />
       </span>
       <h2 id={id} className="text-base font-semibold">
         {title}
@@ -112,7 +119,7 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="space-y-1 lg:-mt-14 lg:max-w-[55%]">
+      <div className="space-y-2">
         <h1 className="text-3xl font-bold">
           {t('admin.dashboard.title', { name: state.user.name })}
         </h1>
@@ -142,7 +149,7 @@ export function DashboardPage() {
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <Card
               id="dash-new-leads"
-              icon="people"
+              icon={Users}
               title={t('admin.dashboard.newLeads.title')}
               count={number(data.leads.newCount)}
               action={
@@ -157,7 +164,7 @@ export function DashboardPage() {
             {data.quotes && (
               <Card
                 id="dash-quotes"
-                icon="clock"
+                icon={Clock}
                 title={t('admin.dashboard.quotes.title', { hours: data.quotes.windowHours })}
                 count={number(data.quotes.expiringCount)}
                 action={
@@ -200,7 +207,7 @@ export function DashboardPage() {
             {data.rates && (
               <Card
                 id="dash-packs"
-                icon="warning"
+                icon={CalendarClock}
                 title={t('admin.dashboard.packs.title', { days: data.rates.windowDays })}
                 count={number(data.rates.expiringCount)}
                 action={
@@ -244,7 +251,7 @@ export function DashboardPage() {
             {data.rates && (
               <Card
                 id="dash-published"
-                icon="sheet"
+                icon={FileText}
                 title={t('admin.dashboard.published.title')}
                 action={
                   <CardLink to="/admin/rate-sheets">
@@ -293,20 +300,20 @@ export function DashboardPage() {
                   {
                     to: '/admin/rate-sheets',
                     menu: '/admin/rate-sheets',
-                    icon: 'plus' as const,
+                    icon: Plus,
                     label: 'upload',
                   },
                   {
                     to: '/admin/hotels?add=1',
                     menu: '/admin/rate-sheets',
-                    icon: 'plus' as const,
+                    icon: Plus,
                     label: 'addHotel',
                   },
-                  { to: '/admin/fx', menu: '/admin/fx', icon: 'swap' as const, label: 'fx' },
+                  { to: '/admin/fx', menu: '/admin/fx', icon: ArrowRightLeft, label: 'fx' },
                   {
                     to: '/admin/leads',
                     menu: '/admin/leads',
-                    icon: 'sheet' as const,
+                    icon: FileText,
                     label: 'quote',
                   },
                 ]
@@ -317,7 +324,7 @@ export function DashboardPage() {
                   .filter((action) => action.label !== 'quote' || data.quotes !== null)
                   .map((action) => (
                     <Link key={action.label} to={action.to} className={ACTION}>
-                      <Icon name={action.icon} />
+                      <action.icon className="size-5.5" />
                       {t(`admin.dashboard.actions.${action.label}`)}
                     </Link>
                   ))}

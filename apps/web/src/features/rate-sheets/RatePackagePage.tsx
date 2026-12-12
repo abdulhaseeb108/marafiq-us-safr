@@ -4,6 +4,7 @@
  */
 import { formatMinor, type HotelRateView, type ValidationIssue } from '@marafiq/shared';
 import { useMemo } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../../lib/api';
@@ -124,7 +125,11 @@ export function RatePackagePage() {
   return (
     <div className="space-y-4">
       <p className="text-sm">
-        <Link to="/admin/rate-sheets" className="text-emerald-900 underline">
+        <Link
+          to="/admin/rate-sheets"
+          className="inline-flex items-center gap-1 text-emerald-900 underline"
+        >
+          <ArrowLeft className="size-4.5 rtl:-scale-x-100" />
           {t('admin.pack.back')}
         </Link>
       </p>

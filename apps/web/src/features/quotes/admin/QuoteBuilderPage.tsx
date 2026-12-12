@@ -6,6 +6,7 @@ import {
   type UpdateQuoteBody,
 } from '@marafiq/shared';
 import { useCallback, useEffect, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApiRequestError, api } from '../../../lib/api';
@@ -13,6 +14,7 @@ import { useAuth } from '../../auth/AuthContext';
 import {
   Alert,
   Button,
+  DateField,
   Field,
   Note,
   Section,
@@ -220,7 +222,11 @@ export function QuoteBuilderPage() {
     <div className="space-y-8">
       <div>
         <p className="text-sm">
-          <Link to={`/admin/leads/${quote.leadId}`} className="underline">
+          <Link
+            to={`/admin/leads/${quote.leadId}`}
+            className="inline-flex items-center gap-1 underline"
+          >
+            <ArrowLeft className="size-4.5 rtl:-scale-x-100" />
             {t('admin.quotes.backToLead', { reference: quote.reference })}
           </Link>
         </p>
@@ -447,15 +453,14 @@ export function QuoteBuilderPage() {
             }}
           />
           <div className="max-w-xs">
-            <Field
+            <DateField
               id="q-expires"
               label={t('admin.quotes.expiresOn')}
-              type="date"
               disabled={!editable}
               value={expiresOn}
               error={fields.expiresOn}
-              onChange={(e) => {
-                setExpiresOn(e.target.value);
+              onChange={(value) => {
+                setExpiresOn(value);
                 setDirty(true);
               }}
             />

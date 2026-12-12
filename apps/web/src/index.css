@@ -26,3 +26,13 @@ body:has(.public-theme) {
 #root {
   isolation: isolate;
 }
+
+/* Lucide icons: one stroke weight and a 20px default; size utilities override it. */
+@layer base {
+  .lucide {
+    width: 1.25rem;
+    height: 1.25rem;
+    flex-shrink: 0;
+    stroke-width: 1.75;
+  }
+}

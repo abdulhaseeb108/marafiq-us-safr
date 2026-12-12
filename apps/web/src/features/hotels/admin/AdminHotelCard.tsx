@@ -1,7 +1,15 @@
 import type { HotelView } from '@marafiq/shared';
+import {
+  ChevronDown,
+  Hotel,
+  Pencil,
+  Tag,
+  Trash2,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Icon, type IconName } from '../../../components/admin-icons';
 import { Button, Note, Textarea } from '../../../components/admin-ui';
 import { ltr } from '../../../lib/format';
 import { HotelFields } from './HotelFields';
@@ -15,13 +23,13 @@ const CHIP = 'inline-flex items-center gap-1 rounded-md border px-3 py-1 text-xs
 type Panel = 'details' | 'aliases' | 'merge' | 'delete';
 
 function Toggle({
-  icon,
+  icon: ToggleIcon,
   open,
   onClick,
   label,
   children,
 }: {
-  icon?: IconName;
+  icon?: LucideIcon;
   open: boolean;
   onClick: () => void;
   label?: string;
@@ -35,7 +43,7 @@ function Toggle({
       aria-label={label}
       onClick={onClick}
     >
-      {icon && <Icon name={icon} className="size-4" />}
+      {ToggleIcon && <ToggleIcon className="size-4.5" />}
       {children}
     </button>
   );
@@ -119,7 +127,7 @@ export function AdminHotelCard({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
         {/* No photo has been supplied: a drawing, so it is not taken for the building. */}
         <span className="flex size-24 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-700">
-          <Icon name="hotel" className="size-10" />
+          <Hotel className="size-10 [stroke-width:1.25]" />
         </span>
         <div className="min-w-0 flex-1 space-y-2">
           <h3 className="text-lg font-semibold" lang="en" dir="auto">
@@ -136,7 +144,7 @@ export function AdminHotelCard({
                   : 'border-slate-200 bg-slate-50'
               }`}
             >
-              {hotel.transport === 'unknown' && <Icon name="caution" className="size-4" />}
+              {hotel.transport === 'unknown' && <TriangleAlert className="size-4.5" />}
               {t('admin.hotels.transportIs', {
                 transport: t(`admin.hotels.transports.${hotel.transport}`),
               })}
@@ -167,19 +175,19 @@ export function AdminHotelCard({
           {canEdit && !merged && (
             <>
               <Toggle
-                icon="edit"
+                icon={Pencil}
                 open={panel === 'details'}
                 label={t('admin.hotels.editDetailsFor', { name: hotel.canonicalName })}
                 onClick={() => toggle('details')}
               >
                 {t('admin.hotels.editDetails')}
               </Toggle>
-              <Toggle icon="tag" open={panel === 'aliases'} onClick={() => toggle('aliases')}>
+              <Toggle icon={Tag} open={panel === 'aliases'} onClick={() => toggle('aliases')}>
                 {t('admin.hotels.aliasCount', { count: hotel.aliases.length })}
               </Toggle>
               <Toggle open={panel === 'merge'} onClick={() => toggle('merge')}>
                 {t('admin.hotels.merge')}
-                <Icon name="chevron" className="size-4" />
+                <ChevronDown className="size-4.5" />
               </Toggle>
             </>
           )}
@@ -193,7 +201,7 @@ export function AdminHotelCard({
               onClick={() => toggle('delete')}
               className={`inline-flex size-11 items-center justify-center rounded-md text-red-800 hover:bg-red-50 ${FOCUS}`}
             >
-              <Icon name="trash" />
+              <Trash2 />
             </button>
           )}
         </div>

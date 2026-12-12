@@ -5,6 +5,7 @@ import { PageTitle, RequestQuoteLink } from '../../../components/public-ui';
 import { UsdNote } from '../../../components/UsdNote';
 import { usePublicHotels } from '../../../hooks/usePublic';
 import { HotelCard } from './HotelCard';
+import { ALL_PHOTOS } from './hotel-photos';
 import { CITIES, HotelToolbar } from './HotelToolbar';
 import { NO_FILTERS, viewsFor, type Filters } from './hotel-view';
 
@@ -29,6 +30,27 @@ function HotelsSkeleton({ label }: { label: string }) {
         ))}
       </ul>
     </div>
+  );
+}
+
+/** One place for the credits the photo licences ask for, so the photos stay clean. */
+function PhotoCredits() {
+  const { t } = useTranslation();
+  return (
+    <details className="text-xs text-muted">
+      <summary className="min-h-11 cursor-pointer py-3">{t('hotels.photoCredits')}</summary>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1">
+        {ALL_PHOTOS.map((photo) => (
+          <li key={photo.page}>
+            <a href={photo.page} target="_blank" rel="noreferrer" className="underline">
+              <bdi dir="ltr">
+                {photo.author}, {photo.license}
+              </bdi>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -68,8 +90,8 @@ function HotelList({ items }: { items: PublicHotel[] }) {
         {t('hotels.showing', { count: views.length, city: t(`calc.city.${city}`) })}
       </p>
       <ul className="space-y-4">
-        {views.map((view) => (
-          <HotelCard key={view.hotel.id} view={view} />
+        {views.map((view, position) => (
+          <HotelCard key={view.hotel.id} view={view} position={position} />
         ))}
       </ul>
     </section>
@@ -97,6 +119,7 @@ export function HotelsPage() {
       )}
       <p className="text-sm text-ink-2">{t('site.ratesNotice')}</p>
       <RequestQuoteLink topic="hotels" />
+      {hotels.status === 'ready' && hotels.data.items.length > 0 && <PhotoCredits />}
     </div>
   );
 }

@@ -3,6 +3,7 @@
  * unstyled parts, styled here with our tokens and their data attributes.
  */
 import { Select } from '@base-ui/react/select';
+import { Check, ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { directionOf } from '../../i18n';
 
@@ -41,9 +42,7 @@ export function SelectField(props: {
       >
         <Select.Value className="min-w-0 truncate" />
         <Select.Icon>
-          <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5 shrink-0">
-            <path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="2" />
-          </svg>
+          <ChevronDown className="size-4.5" />
         </Select.Icon>
       </Select.Trigger>
       <Select.Portal>
@@ -63,7 +62,9 @@ export function SelectField(props: {
                   className="flex min-h-11 cursor-pointer items-center justify-between gap-4 rounded-[10px] px-3 outline-none data-highlighted:bg-paper-3 data-selected:font-semibold data-selected:text-accent-text"
                 >
                   <Select.ItemText>{option.label}</Select.ItemText>
-                  <Select.ItemIndicator aria-hidden="true">✓</Select.ItemIndicator>
+                  <Select.ItemIndicator aria-hidden="true">
+                    <Check className="size-4.5" />
+                  </Select.ItemIndicator>
                 </Select.Item>
               ))}
             </Select.List>

@@ -7,6 +7,8 @@ import type {
   TextareaHTMLAttributes,
 } from 'react';
 import { fieldErrors } from '../lib/fieldMessages';
+import { CityCombobox } from './CityCombobox';
+import { DatePicker } from './DatePicker';
 import { ApiRequestError } from '../lib/api';
 
 export { fieldErrors };
@@ -54,6 +56,76 @@ export function Field({
           {error}
         </p>
       )}
+    </div>
+  );
+}
+
+const boxClass =
+  'block min-h-11 w-full rounded-md border border-slate-400 bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 disabled:bg-slate-100';
+
+function FieldError({ id, error }: { id?: string; error?: string }) {
+  return error ? (
+    <p id={id} className="mt-1 text-sm text-red-800">
+      {error}
+    </p>
+  ) : null;
+}
+
+/** A labelled date (type DD/MM/YYYY or pick from the calendar); value is ISO. */
+export function DateField(props: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (iso: string) => void;
+  error?: string;
+  disabled?: boolean;
+}) {
+  const errorId = props.error ? `${props.id}-error` : undefined;
+  return (
+    <div>
+      <label htmlFor={props.id} className="block text-sm font-medium">
+        {props.label}
+      </label>
+      <DatePicker
+        id={props.id}
+        value={props.value}
+        onChange={props.onChange}
+        disabled={props.disabled}
+        invalid={Boolean(props.error)}
+        describedBy={errorId}
+        inputClassName={boxClass}
+        className="mt-1"
+      />
+      <FieldError id={errorId} error={props.error} />
+    </div>
+  );
+}
+
+/** A labelled departure city: the listed cities with codes, or a typed new one. */
+export function CityField(props: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (city: string) => void;
+  error?: string;
+}) {
+  const errorId = props.error ? `${props.id}-error` : undefined;
+  return (
+    <div>
+      <label htmlFor={props.id} className="block text-sm font-medium">
+        {props.label}
+      </label>
+      <CityCombobox
+        id={props.id}
+        value={props.value}
+        onChange={props.onChange}
+        allowTyped
+        invalid={Boolean(props.error)}
+        describedBy={errorId}
+        inputClassName={boxClass}
+        className="mt-1"
+      />
+      <FieldError id={errorId} error={props.error} />
     </div>
   );
 }

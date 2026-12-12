@@ -1,8 +1,8 @@
 import type { City, HotelView } from '@marafiq/shared';
+import { Check, Download, Info, Plus, Search } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
-import { Icon } from '../../../components/admin-icons';
 import { Alert, Button, Note, Success, Textarea } from '../../../components/admin-ui';
 import { usePublicHotels } from '../../../hooks/usePublic';
 import { useResource } from '../../../hooks/useResource';
@@ -108,7 +108,7 @@ export function HotelsPage() {
               onClick={() => setAdding(!adding)}
               className={`inline-flex min-h-11 items-center gap-2 rounded-md bg-emerald-800 px-4 text-sm font-semibold text-white hover:bg-emerald-900 ${FOCUS}`}
             >
-              <Icon name="plus" className="size-4" />
+              <Plus className="size-4.5" />
               {t('admin.hotels.add')}
             </button>
           )}
@@ -118,7 +118,7 @@ export function HotelsPage() {
             onClick={() => downloadCsv('hotels.csv', hotelsCsv(all))}
             className={`${CONTROL} inline-flex items-center gap-2 disabled:opacity-60`}
           >
-            <Icon name="download" className="size-4" />
+            <Download className="size-4.5" />
             {t('admin.hotels.export')}
           </button>
         </div>
@@ -172,7 +172,7 @@ export function HotelsPage() {
                   value === city ? 'bg-emerald-800 text-white' : 'text-slate-700'
                 }`}
               >
-                {value === city && <span aria-hidden="true">✓ </span>}
+                {value === city && <Check className="me-1 inline size-4.5 align-text-bottom" />}
                 {t(`calc.city.${value}`)} ({t('hotels.count', { count: countIn(value) })})
               </button>
             ))}
@@ -212,11 +212,11 @@ export function HotelsPage() {
                 missingOnly ? 'border-emerald-800 bg-emerald-100' : 'border-slate-300 bg-white'
               }`}
             >
-              <Icon name="info" className="size-4" />
+              <Info className="size-4.5" />
               {t('admin.hotels.missing')}
             </button>
             <div className="flex min-w-52 flex-1 items-center gap-2 rounded-md border border-slate-300 bg-white px-3 sm:max-w-xs">
-              <Icon name="search" className="size-4" />
+              <Search className="size-4.5" />
               <input
                 type="search"
                 aria-label={t('hotels.search')}

@@ -41,8 +41,9 @@ for (const { language, text, dir } of LANGUAGES) {
     await expect(page.getByRole('heading', { level: 1, name: text.calc.title })).toBeVisible();
     await noSidewaysScroll(page);
 
-    await page.getByLabel(text.calc.departureCity).selectOption('Islamabad');
-    await page.getByLabel(text.calc.arrivalDate).fill(ARRIVAL);
+    await page.getByRole('combobox', { name: text.calc.departureCity }).fill('ISB');
+    await page.getByRole('option', { name: /ISB/ }).click();
+    await page.getByLabel(text.calc.arrivalDate).fill(ARRIVAL.split('-').reverse().join('/'));
     await page.getByLabel(text.calc.nightsMakkah).fill('3');
     await page.getByLabel(text.calc.nightsMadinah).fill('2');
     await page

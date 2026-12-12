@@ -5,19 +5,33 @@ import { LanguageSwitch } from '../components/LanguageSwitch';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../features/auth/AuthContext';
 import { menuFor } from './menu';
-import { Icon, type IconName } from '../components/admin-icons';
+import {
+  Building2,
+  Coins,
+  FileText,
+  Hotel,
+  House,
+  LogOut,
+  Menu,
+  Plane,
+  Settings,
+  User,
+  UserCog,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import { Button } from '../components/admin-ui';
 
-const MENU_ICONS: Record<string, IconName> = {
-  '/admin': 'home',
-  '/admin/leads': 'people',
-  '/admin/rate-sheets': 'sheet',
-  '/admin/hotels': 'hotel',
-  '/admin/suppliers': 'supplier',
-  '/admin/flight-estimates': 'flight',
-  '/admin/fx': 'fx',
-  '/admin/settings': 'settings',
-  '/admin/users': 'people',
+const MENU_ICONS: Record<string, LucideIcon> = {
+  '/admin': House,
+  '/admin/leads': Users,
+  '/admin/rate-sheets': FileText,
+  '/admin/hotels': Hotel,
+  '/admin/suppliers': Building2,
+  '/admin/flight-estimates': Plane,
+  '/admin/fx': Coins,
+  '/admin/settings': Settings,
+  '/admin/users': UserCog,
 };
 
 /** Whether staff closed the side menu; remembered in this browser. */
@@ -57,7 +71,7 @@ export function AdminShell() {
       <div
         id="admin-menu"
         hidden={closed}
-        className={`bg-(--color-site-deep) text-(--color-site-deep-ink) lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col lg:overflow-y-auto print:hidden ${
+        className={`bg-(--color-site-deep) text-(--color-site-deep-ink) [scrollbar-color:var(--color-site-deep-rule)_transparent] [scrollbar-width:thin] lg:sticky lg:top-0 lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col lg:overflow-y-auto print:hidden ${
           closed ? '' : 'lg:flex'
         }`}
       >
@@ -72,37 +86,43 @@ export function AdminShell() {
           >
             <path d="M7 7h18v18H7zM16 3.3 28.7 16 16 28.7 3.3 16z" />
           </svg>
-          {t('app.name')} · {t('admin.shell.title')}
+          <span className="min-w-0">
+            <span className="block">{t('app.name')}</span>
+            <span className="block text-sm font-normal">{t('admin.shell.title')}</span>
+          </span>
         </p>
         <nav
           aria-label={t('admin.shell.menu')}
           className="flex flex-wrap gap-1 p-3 lg:flex-col lg:flex-nowrap"
         >
-          {menuFor(user.role).map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/admin'}
-              className={({ isActive }) =>
-                `inline-flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-butter) ${
-                  isActive
-                    ? 'bg-(--color-butter) text-(--color-site-deep)'
-                    : 'hover:bg-(--color-site-deep-rule)'
-                }`
-              }
-            >
-              <Icon name={MENU_ICONS[item.to] ?? 'sheet'} />
-              {t(item.labelKey)}
-              <span
-                aria-hidden="true"
-                className="ms-auto hidden size-2 rounded-full bg-current [[aria-current=page]_&]:lg:block"
-              />
-            </NavLink>
-          ))}
+          {menuFor(user.role).map((item) => {
+            const MenuIcon = MENU_ICONS[item.to] ?? FileText;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === '/admin'}
+                className={({ isActive }) =>
+                  `inline-flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-butter) ${
+                    isActive
+                      ? 'bg-(--color-butter) text-(--color-site-deep)'
+                      : 'hover:bg-(--color-site-deep-rule)'
+                  }`
+                }
+              >
+                <MenuIcon />
+                {t(item.labelKey)}
+                <span
+                  aria-hidden="true"
+                  className="ms-auto hidden size-2 rounded-full bg-current [[aria-current=page]_&]:lg:block"
+                />
+              </NavLink>
+            );
+          })}
         </nav>
         <div className="flex items-center gap-3 border-t border-(--color-site-deep-rule) px-4 py-3 lg:mt-auto">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-(--color-butter) text-(--color-site-deep)">
-            <Icon name="people" />
+            <User />
           </span>
           <p className="min-w-0 text-sm">
             <span className="block truncate font-semibold">{user.name}</span>
@@ -120,16 +140,7 @@ export function AdminShell() {
               onClick={toggleMenu}
             >
               <span className="inline-flex items-center gap-2 whitespace-nowrap">
-                <svg
-                  viewBox="0 0 24 24"
-                  aria-hidden="true"
-                  className="size-4"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                >
-                  <path d="M3 6h18M3 12h18M3 18h18" />
-                </svg>
+                <Menu className="size-4.5" />
                 {t(closed ? 'admin.shell.showMenu' : 'admin.shell.hideMenu')}
               </span>
             </Button>
@@ -138,7 +149,7 @@ export function AdminShell() {
           <ThemeToggle asSwitch />
           <Button variant="secondary" onClick={() => void logout()}>
             <span className="inline-flex items-center gap-2 whitespace-nowrap">
-              <Icon name="signOut" className="size-4 rtl:-scale-x-100" />
+              <LogOut className="size-4.5 rtl:-scale-x-100" />
               {t('admin.shell.logout')}
             </span>
           </Button>

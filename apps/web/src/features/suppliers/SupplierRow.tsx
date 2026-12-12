@@ -1,8 +1,8 @@
 import type { SupplierType, SupplierView } from '@marafiq/shared';
+import { ChevronDown, Circle, Mail, Phone } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import { Icon } from '../../components/admin-icons';
 import { Button } from '../../components/admin-ui';
 import { SupplierFields, formOf, type SupplierForm } from './SupplierFields';
 
@@ -70,13 +70,13 @@ export function SupplierRow({
           <p className="font-semibold">{supplier.contactName ?? '—'}</p>
           {supplier.phone && (
             <p className="flex items-center gap-1 whitespace-nowrap text-slate-700">
-              <Icon name="phone" className="size-4" />
+              <Phone className="size-4.5" />
               <span dir="ltr">{supplier.phone}</span>
             </p>
           )}
           {supplier.email && (
             <p className="flex items-center gap-1 text-slate-700">
-              <Icon name="mail" className="size-4" />
+              <Mail className="size-4.5" />
               <span dir="ltr">{supplier.email}</span>
             </p>
           )}
@@ -100,7 +100,7 @@ export function SupplierRow({
           <span
             className={`${PILL} ${supplier.active ? 'border-emerald-300 bg-emerald-50' : 'border-slate-300 bg-slate-50 text-slate-700'}`}
           >
-            <span aria-hidden="true">{supplier.active ? '●' : '○'}</span>
+            <Circle className={`size-2.5 ${supplier.active ? 'fill-current' : ''}`} />
             {t(supplier.active ? 'admin.common.active' : 'admin.common.inactive')}
           </span>
         </td>
@@ -129,7 +129,7 @@ export function SupplierRow({
                     onClick={() => setMore(!more)}
                   >
                     {t('admin.suppliers.more')}
-                    <Icon name="chevron" className="size-4" />
+                    <ChevronDown className="size-4.5" />
                   </button>
                   {more && (
                     <div className="absolute end-0 top-full z-10 mt-1 rounded-md border border-slate-300 bg-white p-1 shadow-sm">

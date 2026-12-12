@@ -206,10 +206,13 @@ const renderAt = (path: string) =>
  * into these fields is exercised by the tests that are about the fields.
  */
 async function fillT1(ui: ReturnType<typeof userEvent.setup>) {
-  await ui.selectOptions(await screen.findByLabelText('Departure city'), 'Islamabad');
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Departure city' }), {
+    target: { value: 'ISB' },
+  });
+  await ui.click(await screen.findByRole('option', { name: /Islamabad/ }));
   const enter = (label: string, value: string) =>
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
-  enter('Arrival date in Saudi Arabia', ARRIVAL);
+  enter('Arrival date in Saudi Arabia', ARRIVAL.split('-').reverse().join('/'));
   enter('Nights in Makkah', '3');
   enter('Nights in Madinah', '2');
   await ui.click(screen.getByRole('radio', { name: /^Quad/ }));
@@ -240,8 +243,10 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('departure cities', () => {
+  const openCities = async () =>
+    userEvent.setup().click(await screen.findByRole('button', { name: 'Show all cities' }));
   const optionTexts = () =>
-    within(screen.getByLabelText('Departure city'))
+    within(screen.getByRole('listbox'))
       .getAllByRole('option')
       .map((option) => option.textContent);
 
@@ -250,14 +255,14 @@ describe('departure cities', () => {
       publicRoutes({ 'GET /public/config': () => json(200, { ...config, departureCities: [] }) }),
     );
     renderAt('/umrah');
-    await screen.findByLabelText('Departure city');
+    await openCities();
 
-    // The airports, plus "Choose a city" and "Other city".
-    expect(optionTexts()).toHaveLength(PAKISTAN_AIRPORTS.length + 2);
-    expect(screen.getByRole('option', { name: 'Karachi (KHI)' })).toHaveValue('Karachi');
-    expect(screen.getByRole('option', { name: 'Islamabad / Rawalpindi (ISB)' })).toHaveValue(
-      'Islamabad',
-    );
+    // The airports, plus "Other city".
+    expect(optionTexts()).toHaveLength(PAKISTAN_AIRPORTS.length + 1);
+    expect(screen.getByRole('option', { name: 'Karachi (KHI)' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: 'Islamabad / Rawalpindi (ISB)' }),
+    ).toBeInTheDocument();
     expect(new Set(PAKISTAN_AIRPORTS.map((a) => a.code)).size).toBe(PAKISTAN_AIRPORTS.length);
     expect(new Set(PAKISTAN_AIRPORTS.map((a) => a.city)).size).toBe(PAKISTAN_AIRPORTS.length);
   });
@@ -270,9 +275,12 @@ describe('departure cities', () => {
       }),
     );
     renderAt('/umrah');
+    await openCities();
 
-    expect(await screen.findByRole('option', { name: 'Invented Town' })).toBeInTheDocument();
-    expect(optionTexts().filter((text) => /lahore/i.test(text ?? ''))).toEqual(['Lahore (LHE)']);
+    expect(await screen.findByRole('option', { name: /Invented Town/ })).toBeInTheDocument();
+    expect(optionTexts().filter((text) => /lahore/i.test(text ?? ''))).toEqual([
+      'Lahore (LHE)Flight estimate',
+    ]);
   });
 });
 
@@ -426,7 +434,8 @@ describe('Umrah calculator', () => {
     const ui = userEvent.setup();
     renderAt('/umrah');
     await fillT1(ui);
-    await ui.selectOptions(screen.getByRole('combobox', { name: en.language.label }), 'اردو');
+    await ui.click(screen.getByRole('button', { name: /^Language:/ }));
+    await ui.click(screen.getByRole('menuitemradio', { name: /اردو/ }));
     await ui.click(screen.getByRole('button', { name: ur.calc.calculate }));
 
     expect(await screen.findByRole('heading', { name: ur.calc.resultTitle })).toBeInTheDocument();
@@ -593,7 +602,10 @@ describe('public pages', () => {
     const qila = (await screen.findByRole('heading', { name: 'Qila Ajiyad' })).closest(
       'li',
     ) as HTMLElement;
-    expect(qila).toHaveTextContent('about 1,100 m from the Haram · shuttle');
+    expect(qila).toHaveTextContent('1,100 m to Haram');
+    expect(qila).not.toHaveTextContent('from the Haram');
+    expect(qila).not.toHaveTextContent('Illustrative photo');
+    expect(screen.getByText(/Photos are illustrative/)).toBeInTheDocument();
     expect(qila).toHaveTextContent('From PKR 1,425 per person per night');
     expect(qila).not.toHaveTextContent('SAR'); // one currency: the header's
     // The owner keeps supplier and sheet date off the card face; they are under View Details.
@@ -602,7 +614,7 @@ describe('public pages', () => {
     const salmiya = screen
       .getByRole('heading', { name: 'Waqar Salmiya/Jood Marjan' })
       .closest('li') as HTMLElement;
-    expect(salmiya).toHaveTextContent('Near Bab Majidi · walking');
+    expect(salmiya).toHaveTextContent('Near Bab Majidi');
   });
 
   describe('hotel price table and Request Price (synthetic sheets)', () => {

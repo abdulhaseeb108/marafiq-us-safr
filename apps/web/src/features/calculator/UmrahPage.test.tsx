@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ARRIVAL, MAKKAH, config, hotels, t1Result } from '../../../e2e/fixtures';
@@ -77,9 +78,14 @@ describe('calculator counts on a phone', () => {
 
 const submit = () => screen.getByRole('button', { name: en.calc.calculate });
 
-function estimate() {
-  fireEvent.change(field(en.calc.departureCity), { target: { value: 'Islamabad' } });
-  fireEvent.change(field(en.calc.arrivalDate), { target: { value: ARRIVAL } });
+async function estimate() {
+  fireEvent.change(screen.getByRole('combobox', { name: en.calc.departureCity }), {
+    target: { value: 'ISB' },
+  });
+  await userEvent.click(await screen.findByRole('option', { name: /Islamabad/ }));
+  fireEvent.change(field(en.calc.arrivalDate), {
+    target: { value: ARRIVAL.split('-').reverse().join('/') },
+  });
   fireEvent.click(submit());
 }
 
@@ -88,13 +94,13 @@ const resultButton = (name: string) => screen.getByRole('button', { name });
 describe('calculator states', () => {
   it('shows a failed request beside the submit button', async () => {
     calculateStatus = 500;
-    estimate();
+    await estimate();
     const alert = await screen.findByRole('alert');
     expect(submit().parentElement).toContainElement(alert);
   });
 
   it('warns that the estimate is out of date after a change, and stops it being sent', async () => {
-    estimate();
+    await estimate();
     await screen.findByRole('heading', { name: en.calc.resultTitle });
     expect(screen.queryByText(en.calc.stale)).toBeNull();
     fireEvent.click(steppers(en.calc.nightsMakkah).more);

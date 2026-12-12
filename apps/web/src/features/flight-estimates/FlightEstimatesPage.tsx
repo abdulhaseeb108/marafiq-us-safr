@@ -1,6 +1,6 @@
 import {
+  cityWithCode,
   formatMinor,
-  PAKISTAN_AIRPORTS,
   parseMajorToMinor,
   type Destination,
   type FlightEstimateView,
@@ -12,6 +12,8 @@ import { useResource } from '../../hooks/useResource';
 import {
   Alert,
   Button,
+  CityField,
+  DateField,
   Field,
   Note,
   Section,
@@ -19,6 +21,7 @@ import {
   Success,
   Table,
 } from '../../components/admin-ui';
+import { DatePicker } from '../../components/DatePicker';
 
 const DESTINATIONS: Destination[] = ['JED', 'MED'];
 const EMPTY = {
@@ -88,24 +91,13 @@ export function FlightEstimatesPage() {
 
       <Section title={t('admin.flights.addTitle')}>
         <form onSubmit={add} className="mt-3 grid gap-4 sm:grid-cols-2" noValidate>
-          <Field
+          <CityField
             id="f-city"
             label={t('admin.flights.originCity')}
-            required
-            list="f-city-options"
-            autoComplete="off"
             value={form.originCity}
             error={formErrors.originCity}
-            onChange={(e) => setForm({ ...form, originCity: e.target.value })}
+            onChange={(originCity) => setForm({ ...form, originCity })}
           />
-          {/* Suggestions only: the same spelling as the calculator, so prices match. */}
-          <datalist id="f-city-options">
-            {PAKISTAN_AIRPORTS.map((airport) => (
-              <option key={airport.code} value={airport.city}>
-                {airport.code}
-              </option>
-            ))}
-          </datalist>
           <Select
             id="f-dest"
             label={t('admin.flights.destination')}
@@ -138,15 +130,12 @@ export function FlightEstimatesPage() {
             error={formErrors.highMinor}
             onChange={(e) => setForm({ ...form, high: e.target.value })}
           />
-          <Field
+          <DateField
             id="f-valid"
-            type="date"
-            dir="ltr"
             label={t('admin.flights.validTo')}
-            required
             value={form.validTo}
             error={formErrors.validTo}
-            onChange={(e) => setForm({ ...form, validTo: e.target.value })}
+            onChange={(validTo) => setForm({ ...form, validTo })}
           />
           <Field
             id="f-source"
@@ -190,7 +179,7 @@ export function FlightEstimatesPage() {
                 key={row.id}
                 className={`border-b border-slate-200 ${row.expired ? 'opacity-60' : ''}`}
               >
-                <td className="px-3 py-2">{row.originCity}</td>
+                <td className="px-3 py-2">{cityWithCode(row.originCity)}</td>
                 <td className="px-3 py-2">{t(`admin.flights.destinations.${row.destination}`)}</td>
                 <td dir="ltr" className="px-3 py-2 text-start">
                   {formatMinor(row.lowMinor)} – {formatMinor(row.highMinor)}
@@ -208,17 +197,18 @@ export function FlightEstimatesPage() {
                   {row.note && <span className="block text-slate-700">{row.note}</span>}
                 </td>
                 <td className="px-3 py-2">
-                  <label htmlFor={`valid-${row.id}`} className="sr-only">
-                    {t('admin.flights.changeValidTo', { city: row.originCity })}
-                  </label>
-                  <input
+                  {/* Saves as soon as a complete date is typed or picked. */}
+                  <DatePicker
                     id={`valid-${row.id}`}
-                    type="date"
-                    dir="ltr"
-                    defaultValue={row.validTo}
+                    ariaLabel={t('admin.flights.changeValidTo', {
+                      city: cityWithCode(row.originCity),
+                    })}
+                    value={row.validTo}
                     disabled={busy}
-                    onChange={(e) => e.target.value && void extend(row.id, e.target.value)}
-                    className="min-h-11 rounded-md border border-slate-400 bg-white px-2 text-sm"
+                    onChange={(validTo) =>
+                      validTo && validTo !== row.validTo && void extend(row.id, validTo)
+                    }
+                    inputClassName="block min-h-11 w-40 rounded-md border border-slate-400 bg-white px-2 text-sm"
                   />
                 </td>
               </tr>

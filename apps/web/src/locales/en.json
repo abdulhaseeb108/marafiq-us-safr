@@ -439,7 +439,7 @@
       "deleteLiveConfirm": "This sheet is live. Delete it and remove its prices from the website? This cannot be undone."
     },
     "pack": {
-      "back": "← All rate sheets",
+      "back": "All rate sheets",
       "original": "Original sheet",
       "openOriginal": "Open in a new tab",
       "zoomIn": "Show the sheet at full size",
@@ -756,7 +756,7 @@
       "prev": "Previous",
       "next": "Next",
       "page": "Page {{page}} of {{pages}}",
-      "back": "← All leads",
+      "back": "All leads",
       "customer": "Customer",
       "trip": "Trip from the calculator",
       "tripLine": "Arrival {{date}} · Makkah {{makkah}} · Madinah {{madinah}} nights · {{adults}} adults, {{children}} children, {{infants}} infants · from {{from}}",
@@ -816,7 +816,7 @@
       "total": "Total",
       "expires": "Valid until",
       "heading": "{{reference}} · quote version {{n}}",
-      "backToLead": "← Lead {{reference}}",
+      "backToLead": "Lead {{reference}}",
       "sentAt": "Sent {{at}}",
       "expiresAt": "Valid until {{at}}",
       "affected": {
@@ -923,7 +923,9 @@
     },
     "networkError": "We couldn't connect. Please check your connection and try again.",
     "unconfirmed": "We couldn't confirm that this was received. Please reload the page and check, or contact us.",
-    "tooMany": "Too many attempts. Please wait a while and try again."
+    "tooMany": "Too many attempts. Please wait a while and try again.",
+    "datePlaceholder": "DD/MM/YYYY",
+    "openCalendar": "Choose a date from the calendar"
   },
   "about": {
     "title": "A thoughtful companion for a sacred journey",
@@ -986,11 +988,10 @@
     }
   },
   "hotels": {
+    "photoCredits": "Photos are illustrative, not of the listed hotels. Photo credits",
     "title": "Hotels",
     "intro": "Hotels in Makkah and Madinah with rates on our published supplier sheets. Prices are per night and depend on dates and room type; use the calculator for your exact trip.",
     "none": "No hotel rates are published right now. Please request a quote.",
-    "distance": "about {{meters}} m from the Haram",
-    "distanceUnknown": "distance not stated",
     "transport": {
       "walking": "walking",
       "shuttle": "shuttle",
@@ -1325,7 +1326,10 @@
         "detail": "Not shared"
       }
     },
-    "roomAdded": "Added so that everyone has a bed."
+    "roomAdded": "Added so that everyone has a bed.",
+    "showCities": "Show all cities",
+    "hasFlightEstimate": "Flight estimate",
+    "useTypedCity": "Use \"{{city}}\""
   },
   "inquiry": {
     "title": "Request a quote",
