@@ -1,0 +1,28 @@
+/* Hallmark · theme: custom, sage and butter (owner palette) · tokens and public surfaces in styles/public-theme.css */
+@import 'tailwindcss';
+@import './styles/public-theme.css';
+@import './styles/admin-theme.css';
+
+@theme {
+  --font-urdu: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', 'Urdu Typesetting', serif;
+}
+
+/* Nastaliq script needs a taller line to stay readable. */
+html[lang='ur'] body {
+  font-family: var(--font-urdu);
+  line-height: 2.2;
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+body:has(.public-theme) {
+  background: var(--color-site-deep);
+}
+
+/* Base UI: popups portalled to <body> stack above everything inside the app. */
+#root {
+  isolation: isolate;
+}

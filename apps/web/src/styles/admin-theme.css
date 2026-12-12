@@ -1,0 +1,54 @@
+/*
+ * Staff admin colours. The admin screens are written with Tailwind's slate,
+ * emerald, amber, red and sky classes; under .admin-theme those names point at
+ * the sage and butter tokens of public-theme.css, so both sides match.
+ * Here "white" means the card surface, and also the text on a primary button.
+ */
+.admin-theme {
+  --color-white: var(--color-site-card);
+  --color-slate-50: var(--color-site-paper);
+  --color-slate-100: var(--color-site-soft);
+  --color-slate-200: var(--color-site-rule);
+  --color-slate-300: color-mix(in srgb, var(--color-site-rule), var(--color-site-field));
+  --color-slate-400: var(--color-site-field);
+  --color-slate-700: var(--color-site-ink-2);
+  --color-slate-900: var(--color-site-ink);
+  --color-emerald-50: var(--color-site-soft);
+  --color-emerald-100: var(--color-tile-c);
+  --color-emerald-300: var(--color-sage-light);
+  --color-emerald-700: var(--color-site-accent);
+  --color-emerald-800: var(--color-site-accent);
+  --color-emerald-900: var(--color-site-accent-hi);
+  --radius-md: 10px;
+  --radius-lg: 18px;
+}
+
+/* The header is butter yellow in both themes, so its colours do not change. */
+.admin-theme .site-header {
+  --color-white: #ffffff;
+  --color-slate-100: rgb(255 255 255 / 0.6);
+  --color-slate-200: #ffffff;
+  --color-slate-400: #5c7349;
+  --color-slate-700: #33432a;
+  --color-slate-900: #16240f;
+  --color-emerald-800: #32501f;
+  --color-emerald-900: #16240f;
+}
+
+/* Warning, error and information colours need dark surfaces in dark mode. */
+@media screen {
+  html[data-theme='dark'] .admin-theme {
+    --color-amber-50: #332b12;
+    --color-amber-100: #463a16;
+    --color-amber-900: #fde9a9;
+    --color-red-50: #3a1b1a;
+    --color-red-100: #4d2321;
+    --color-red-300: #8c4a45;
+    --color-red-800: #ffb4ab;
+    --color-red-900: #ffc9c2;
+    --color-sky-50: #10303a;
+    --color-sky-100: #17404d;
+    --color-sky-300: #2f6c80;
+    --color-sky-900: #bfe6f5;
+  }
+}

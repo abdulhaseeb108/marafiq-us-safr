@@ -1,0 +1,1396 @@
+{
+  "packs": [
+    {
+      "supplierName": "SYNTHETIC SUPPLIER GROUP",
+      "packName": "SYNTHETIC PACK A",
+      "seasonLabel": "Test season A",
+      "nightFrom": "2027-05-03",
+      "nightTo": "2027-05-21",
+      "effectiveFrom": "2026-11-02",
+      "issueDate": "2026-11-02",
+      "currency": "SAR",
+      "visa": {
+        "directPerPerson": 610,
+        "indirectByGroupSize": {
+          "1": 790,
+          "2": 760,
+          "3": 730,
+          "4": 705
+        },
+        "infant": 515,
+        "notes": "Synthetic visa note."
+      },
+      "hotels": [
+        {
+          "city": "makkah",
+          "name": "JUNIPER SPECIMEN HOUSE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 1",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 263,
+          "perPerson": {
+            "quint": 53,
+            "quad": 66,
+            "triple": 88,
+            "double": 132
+          },
+          "flatNote": null,
+          "page": 1,
+          "row": 1,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "SLATE DEMO TOWER",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 2",
+          "distanceMeters": 190,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "derived_per_person",
+          "room": 287,
+          "perPerson": {
+            "quint": 58,
+            "quad": 72,
+            "triple": 96,
+            "double": 144
+          },
+          "flatNote": null,
+          "page": 1,
+          "row": 2,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "QUARTZ TRIAL RESIDENCE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 3",
+          "distanceMeters": 230,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 347,
+          "perPerson": {
+            "quint": 70,
+            "quad": 87,
+            "triple": 116,
+            "double": 174
+          },
+          "flatNote": null,
+          "page": 1,
+          "row": 3,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "WILLOW SAMPLE HOUSE /BIRCH ANNEX-3/4 POPLAR MOCK VILLA",
+          "aliasesPrinted": ["LARCH MOCKUP CORNER"],
+          "distanceText": "Synthetic distance note 4",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 383,
+          "perPerson": {
+            "quint": 77,
+            "quad": 96,
+            "triple": 128,
+            "double": 192
+          },
+          "flatNote": null,
+          "page": 1,
+          "row": 4,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "BIRCH OLD ANNEX-2",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 5",
+          "distanceMeters": 310,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 413,
+          "perPerson": {
+            "quint": 83,
+            "quad": 104,
+            "triple": 138,
+            "double": 207
+          },
+          "flatNote": null,
+          "page": 1,
+          "row": 5,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "CORAL EXAMPLE GATE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 6",
+          "distanceMeters": 350,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "derived_per_person",
+          "room": 467,
+          "perPerson": {
+            "quint": 94,
+            "quad": 117,
+            "triple": 156,
+            "double": 234
+          },
+          "flatNote": null,
+          "page": 1,
+          "row": 6,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "CEDAR TEST LODGE/MAPLE DEMO COURT",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 7",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 563,
+          "perPerson": {
+            "quint": 113,
+            "quad": 141,
+            "triple": 188,
+            "double": 282
+          },
+          "flatNote": null,
+          "page": 1,
+          "row": 7,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "GRANITE PILOT INN/AMBER TRIAL STAY/COBALT DRAFT SUITES",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 8",
+          "distanceMeters": 430,
+          "transportText": null,
+          "pricingMode": "flat_per_room",
+          "room": 740,
+          "perPerson": {
+            "quint": 185,
+            "quad": 247,
+            "triple": 370,
+            "double": 740
+          },
+          "flatNote": "Synthetic note: sold by the room.",
+          "page": 1,
+          "row": 8,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "PINE FIXTURE TOWER",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 9",
+          "distanceMeters": 470,
+          "transportText": null,
+          "pricingMode": "flat_per_room",
+          "room": 421,
+          "perPerson": {
+            "quint": 421,
+            "quad": 421,
+            "triple": 421,
+            "double": 421
+          },
+          "flatNote": "Synthetic note: sold by the room.",
+          "page": 1,
+          "row": 9,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "FERN PLACEHOLDER HOTEL",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 10",
+          "distanceMeters": null,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "flat_per_room",
+          "room": 643,
+          "perPerson": {
+            "quint": 643,
+            "quad": 643,
+            "triple": 643,
+            "double": 643
+          },
+          "flatNote": "Synthetic note: sold by the room.",
+          "page": 1,
+          "row": 10,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "ONYX PRETEND PALACE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 11",
+          "distanceMeters": 550,
+          "transportText": null,
+          "pricingMode": "on_request",
+          "room": null,
+          "perPerson": {
+            "quint": null,
+            "quad": null,
+            "triple": null,
+            "double": null
+          },
+          "flatNote": "Synthetic note: on booking.",
+          "page": 1,
+          "row": 11,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "TOPAZ DUMMY RESORT",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 12",
+          "distanceMeters": 590,
+          "transportText": null,
+          "pricingMode": "on_request",
+          "room": null,
+          "perPerson": {
+            "quint": null,
+            "quad": null,
+            "triple": null,
+            "double": null
+          },
+          "flatNote": "Synthetic note: on booking.",
+          "page": 1,
+          "row": 12,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "ZINC PRETEND ARCADE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 13",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "on_request",
+          "room": null,
+          "perPerson": {
+            "quint": null,
+            "quad": null,
+            "triple": null,
+            "double": null
+          },
+          "flatNote": "Synthetic note: on booking.",
+          "page": 1,
+          "row": 13,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "OLIVE SPECIMEN/HAZEL REHEARSAL",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 14",
+          "distanceMeters": 670,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "derived_per_person",
+          "room": 277,
+          "perPerson": {
+            "quint": 56,
+            "quad": 70,
+            "triple": 93,
+            "double": 139
+          },
+          "flatNote": null,
+          "page": 1,
+          "row": 14,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "IVORY MOCKUP PLAZA",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 15",
+          "distanceMeters": 710,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 293,
+          "perPerson": {
+            "quint": 59,
+            "quad": 74,
+            "triple": 98,
+            "double": 147
+          },
+          "flatNote": null,
+          "page": 1,
+          "row": 15,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "LINEN SAMPLE MANOR",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 16",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 331,
+          "perPerson": {
+            "quint": 67,
+            "quad": 83,
+            "triple": 111,
+            "double": 166
+          },
+          "flatNote": null,
+          "page": 1,
+          "row": 16,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "BASALT TEST PAVILION",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 17",
+          "distanceMeters": 790,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 397,
+          "perPerson": {
+            "quint": 80,
+            "quad": 100,
+            "triple": 133,
+            "double": 199
+          },
+          "flatNote": null,
+          "page": 1,
+          "row": 17,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "PEARL EXAMPLE LODGE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 18",
+          "distanceMeters": 830,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "derived_per_person",
+          "room": 443,
+          "perPerson": {
+            "quint": 89,
+            "quad": 111,
+            "triple": 148,
+            "double": 222
+          },
+          "flatNote": null,
+          "page": 1,
+          "row": 18,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "INDIGO DEMO HEIGHTS",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 19",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 487,
+          "perPerson": {
+            "quint": 98,
+            "quad": 122,
+            "triple": 163,
+            "double": 244
+          },
+          "flatNote": null,
+          "page": 1,
+          "row": 19,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "SAFFRON TRIAL GARDEN",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 20",
+          "distanceMeters": 910,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 523,
+          "perPerson": {
+            "quint": 105,
+            "quad": 131,
+            "triple": 175,
+            "double": 262
+          },
+          "flatNote": null,
+          "page": 1,
+          "row": 20,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "MARBLE PILOT REGENCY",
+          "aliasesPrinted": ["SILK ORCHARD KEEP"],
+          "distanceText": "Synthetic distance note 21",
+          "distanceMeters": 950,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 569,
+          "perPerson": {
+            "quint": 114,
+            "quad": 143,
+            "triple": 190,
+            "double": 285
+          },
+          "flatNote": null,
+          "page": 1,
+          "row": 21,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "LOTUS EXAMPLE REST/CLOVER MOCK INN",
+          "aliasesPrinted": ["TULIP DRAFT QUARTER"],
+          "distanceText": "Synthetic distance note 22",
+          "distanceMeters": null,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "derived_per_person",
+          "room": 353,
+          "perPerson": {
+            "quint": 71,
+            "quad": 89,
+            "triple": 118,
+            "double": 177
+          },
+          "flatNote": null,
+          "page": 1,
+          "row": 22,
+          "confidence": 0.95
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "supplierName": "SYNTHETIC SUPPLIER GROUP",
+      "packName": "SYNTHETIC PACK B",
+      "seasonLabel": "Test season B",
+      "nightFrom": "2027-06-02",
+      "nightTo": "2027-06-20",
+      "effectiveFrom": "2026-11-02",
+      "issueDate": "2026-11-02",
+      "currency": "SAR",
+      "visa": {
+        "directPerPerson": 610,
+        "indirectByGroupSize": {
+          "1": 790,
+          "2": 760,
+          "3": 730,
+          "4": 705
+        },
+        "infant": 515,
+        "notes": "Synthetic visa note."
+      },
+      "hotels": [
+        {
+          "city": "makkah",
+          "name": "JUNIPER SPECIMEN HOUSE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 1",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 431,
+          "perPerson": {
+            "quint": 87,
+            "quad": 108,
+            "triple": 144,
+            "double": 216
+          },
+          "flatNote": null,
+          "page": 2,
+          "row": 1,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "SLATE DEMO TOWER",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 2",
+          "distanceMeters": 190,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "derived_per_person",
+          "room": 457,
+          "perPerson": {
+            "quint": 92,
+            "quad": 115,
+            "triple": 153,
+            "double": 229
+          },
+          "flatNote": null,
+          "page": 2,
+          "row": 2,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "QUARTZ TRIAL RESIDENCE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 3",
+          "distanceMeters": 230,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 533,
+          "perPerson": {
+            "quint": 107,
+            "quad": 134,
+            "triple": 178,
+            "double": 267
+          },
+          "flatNote": null,
+          "page": 2,
+          "row": 3,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "WILLOW SAMPLE HOUSE /BIRCH ANNEX-3/4 POPLAR MOCK VILLA",
+          "aliasesPrinted": ["LARCH MOCKUP CORNER"],
+          "distanceText": "Synthetic distance note 4",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 617,
+          "perPerson": {
+            "quint": 124,
+            "quad": 155,
+            "triple": 206,
+            "double": 309
+          },
+          "flatNote": null,
+          "page": 2,
+          "row": 4,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "BIRCH OLD ANNEX-2",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 5",
+          "distanceMeters": 310,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 653,
+          "perPerson": {
+            "quint": 131,
+            "quad": 164,
+            "triple": 218,
+            "double": 327
+          },
+          "flatNote": null,
+          "page": 2,
+          "row": 5,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "CORAL EXAMPLE GATE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 6",
+          "distanceMeters": 350,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "derived_per_person",
+          "room": 719,
+          "perPerson": {
+            "quint": 144,
+            "quad": 180,
+            "triple": 240,
+            "double": 360
+          },
+          "flatNote": null,
+          "page": 2,
+          "row": 6,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "CEDAR TEST LODGE/MAPLE DEMO COURT",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 7",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 877,
+          "perPerson": {
+            "quint": 176,
+            "quad": 220,
+            "triple": 293,
+            "double": 439
+          },
+          "flatNote": null,
+          "page": 2,
+          "row": 7,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "GRANITE PILOT INN/AMBER TRIAL STAY/COBALT DRAFT SUITES",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 8",
+          "distanceMeters": 430,
+          "transportText": null,
+          "pricingMode": "flat_per_room",
+          "room": 1130,
+          "perPerson": {
+            "quint": 283,
+            "quad": 377,
+            "triple": 565,
+            "double": 1130
+          },
+          "flatNote": "Synthetic note: sold by the room.",
+          "page": 2,
+          "row": 8,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "PINE FIXTURE TOWER",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 9",
+          "distanceMeters": 470,
+          "transportText": null,
+          "pricingMode": "on_request",
+          "room": null,
+          "perPerson": {
+            "quint": null,
+            "quad": null,
+            "triple": null,
+            "double": null
+          },
+          "flatNote": "Synthetic note: on booking.",
+          "page": 2,
+          "row": 9,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "FERN PLACEHOLDER HOTEL",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 10",
+          "distanceMeters": null,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "flat_per_room",
+          "room": 971,
+          "perPerson": {
+            "quint": 971,
+            "quad": 971,
+            "triple": 971,
+            "double": 971
+          },
+          "flatNote": "Synthetic note: sold by the room.",
+          "page": 2,
+          "row": 10,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "ONYX PRETEND PALACE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 11",
+          "distanceMeters": 550,
+          "transportText": null,
+          "pricingMode": "on_request",
+          "room": null,
+          "perPerson": {
+            "quint": null,
+            "quad": null,
+            "triple": null,
+            "double": null
+          },
+          "flatNote": "Synthetic note: on booking.",
+          "page": 2,
+          "row": 11,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "TOPAZ DUMMY RESORT",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 12",
+          "distanceMeters": 590,
+          "transportText": null,
+          "pricingMode": "on_request",
+          "room": null,
+          "perPerson": {
+            "quint": null,
+            "quad": null,
+            "triple": null,
+            "double": null
+          },
+          "flatNote": "Synthetic note: on booking.",
+          "page": 2,
+          "row": 12,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "ZINC PRETEND ARCADE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 13",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "on_request",
+          "room": null,
+          "perPerson": {
+            "quint": null,
+            "quad": null,
+            "triple": null,
+            "double": null
+          },
+          "flatNote": "Synthetic note: on booking.",
+          "page": 2,
+          "row": 13,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "OLIVE SPECIMEN/HAZEL REHEARSAL",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 14",
+          "distanceMeters": 670,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "derived_per_person",
+          "room": 449,
+          "perPerson": {
+            "quint": 90,
+            "quad": 113,
+            "triple": 150,
+            "double": 225
+          },
+          "flatNote": null,
+          "page": 2,
+          "row": 14,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "IVORY MOCKUP PLAZA",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 15",
+          "distanceMeters": 710,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 461,
+          "perPerson": {
+            "quint": 93,
+            "quad": 116,
+            "triple": 154,
+            "double": 231
+          },
+          "flatNote": null,
+          "page": 2,
+          "row": 15,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "LINEN SAMPLE MANOR",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 16",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 509,
+          "perPerson": {
+            "quint": 102,
+            "quad": 128,
+            "triple": 170,
+            "double": 255
+          },
+          "flatNote": null,
+          "page": 2,
+          "row": 16,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "BASALT TEST PAVILION",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 17",
+          "distanceMeters": 790,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 607,
+          "perPerson": {
+            "quint": 122,
+            "quad": 152,
+            "triple": 203,
+            "double": 304
+          },
+          "flatNote": null,
+          "page": 2,
+          "row": 17,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "PEARL EXAMPLE LODGE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 18",
+          "distanceMeters": 830,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "derived_per_person",
+          "room": 691,
+          "perPerson": {
+            "quint": 139,
+            "quad": 173,
+            "triple": 231,
+            "double": 346
+          },
+          "flatNote": null,
+          "page": 2,
+          "row": 18,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "INDIGO DEMO HEIGHTS",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 19",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 757,
+          "perPerson": {
+            "quint": 152,
+            "quad": 190,
+            "triple": 253,
+            "double": 379
+          },
+          "flatNote": null,
+          "page": 2,
+          "row": 19,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "SAFFRON TRIAL GARDEN",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 20",
+          "distanceMeters": 910,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 809,
+          "perPerson": {
+            "quint": 162,
+            "quad": 203,
+            "triple": 270,
+            "double": 405
+          },
+          "flatNote": null,
+          "page": 2,
+          "row": 20,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "MARBLE PILOT REGENCY",
+          "aliasesPrinted": ["SILK ORCHARD KEEP"],
+          "distanceText": "Synthetic distance note 21",
+          "distanceMeters": 950,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 853,
+          "perPerson": {
+            "quint": 171,
+            "quad": 214,
+            "triple": 285,
+            "double": 427
+          },
+          "flatNote": null,
+          "page": 2,
+          "row": 21,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "LOTUS EXAMPLE REST/CLOVER MOCK INN",
+          "aliasesPrinted": ["TULIP DRAFT QUARTER"],
+          "distanceText": "Synthetic distance note 22",
+          "distanceMeters": null,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "derived_per_person",
+          "room": 541,
+          "perPerson": {
+            "quint": 109,
+            "quad": 136,
+            "triple": 181,
+            "double": 271
+          },
+          "flatNote": null,
+          "page": 2,
+          "row": 22,
+          "confidence": 0.95
+        }
+      ],
+      "warnings": []
+    },
+    {
+      "supplierName": "SYNTHETIC SUPPLIER GROUP",
+      "packName": "SYNTHETIC PACK C",
+      "seasonLabel": "Test season C",
+      "nightFrom": "2027-07-05",
+      "nightTo": "2027-07-23",
+      "effectiveFrom": "2026-11-02",
+      "issueDate": "2026-11-02",
+      "currency": "SAR",
+      "visa": {
+        "directPerPerson": 610,
+        "indirectByGroupSize": {
+          "1": 790,
+          "2": 760,
+          "3": 730,
+          "4": 705
+        },
+        "infant": 515,
+        "notes": "Synthetic visa note."
+      },
+      "hotels": [
+        {
+          "city": "makkah",
+          "name": "JUNIPER SPECIMEN HOUSE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 1",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 143,
+          "perPerson": {
+            "quint": 29,
+            "quad": 36,
+            "triple": 48,
+            "double": 72
+          },
+          "flatNote": null,
+          "page": 3,
+          "row": 1,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "SLATE DEMO TOWER",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 2",
+          "distanceMeters": 190,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "derived_per_person",
+          "room": 157,
+          "perPerson": {
+            "quint": 32,
+            "quad": 40,
+            "triple": 53,
+            "double": 79
+          },
+          "flatNote": null,
+          "page": 3,
+          "row": 2,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "QUARTZ TRIAL RESIDENCE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 3",
+          "distanceMeters": 230,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 173,
+          "perPerson": {
+            "quint": 35,
+            "quad": 44,
+            "triple": 58,
+            "double": 87
+          },
+          "flatNote": null,
+          "page": 3,
+          "row": 3,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "WILLOW SAMPLE HOUSE /BIRCH ANNEX-3/4 POPLAR MOCK VILLA",
+          "aliasesPrinted": ["LARCH MOCKUP CORNER"],
+          "distanceText": "Synthetic distance note 4",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 193,
+          "perPerson": {
+            "quint": 39,
+            "quad": 49,
+            "triple": 65,
+            "double": 97
+          },
+          "flatNote": null,
+          "page": 3,
+          "row": 4,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "BIRCH OLD ANNEX-2",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 5",
+          "distanceMeters": 310,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 207,
+          "perPerson": {
+            "quint": 42,
+            "quad": 52,
+            "triple": 69,
+            "double": 104
+          },
+          "flatNote": null,
+          "page": 3,
+          "row": 5,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "CORAL EXAMPLE GATE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 6",
+          "distanceMeters": 350,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "derived_per_person",
+          "room": 233,
+          "perPerson": {
+            "quint": 47,
+            "quad": 59,
+            "triple": 78,
+            "double": 117
+          },
+          "flatNote": null,
+          "page": 3,
+          "row": 6,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "CEDAR TEST LODGE/MAPLE DEMO COURT",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 7",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 281,
+          "perPerson": {
+            "quint": 57,
+            "quad": 71,
+            "triple": 94,
+            "double": 141
+          },
+          "flatNote": null,
+          "page": 3,
+          "row": 7,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "GRANITE PILOT INN/AMBER TRIAL STAY/COBALT DRAFT SUITES",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 8",
+          "distanceMeters": 430,
+          "transportText": null,
+          "pricingMode": "flat_per_room",
+          "room": 455,
+          "perPerson": {
+            "quint": 114,
+            "quad": 152,
+            "triple": 228,
+            "double": 455
+          },
+          "flatNote": "Synthetic note: sold by the room.",
+          "page": 3,
+          "row": 8,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "PINE FIXTURE TOWER",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 9",
+          "distanceMeters": 470,
+          "transportText": null,
+          "pricingMode": "flat_per_room",
+          "room": 139,
+          "perPerson": {
+            "quint": 139,
+            "quad": 139,
+            "triple": 139,
+            "double": 139
+          },
+          "flatNote": "Synthetic note: sold by the room.",
+          "page": 3,
+          "row": 9,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "FERN PLACEHOLDER HOTEL",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 10",
+          "distanceMeters": null,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "flat_per_room",
+          "room": 317,
+          "perPerson": {
+            "quint": 317,
+            "quad": 317,
+            "triple": 317,
+            "double": 317
+          },
+          "flatNote": "Synthetic note: sold by the room.",
+          "page": 3,
+          "row": 10,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "ONYX PRETEND PALACE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 11",
+          "distanceMeters": 550,
+          "transportText": null,
+          "pricingMode": "on_request",
+          "room": null,
+          "perPerson": {
+            "quint": null,
+            "quad": null,
+            "triple": null,
+            "double": null
+          },
+          "flatNote": "Synthetic note: on booking.",
+          "page": 3,
+          "row": 11,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "TOPAZ DUMMY RESORT",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 12",
+          "distanceMeters": 590,
+          "transportText": null,
+          "pricingMode": "on_request",
+          "room": null,
+          "perPerson": {
+            "quint": null,
+            "quad": null,
+            "triple": null,
+            "double": null
+          },
+          "flatNote": "Synthetic note: on booking.",
+          "page": 3,
+          "row": 12,
+          "confidence": 0.95
+        },
+        {
+          "city": "makkah",
+          "name": "ZINC PRETEND ARCADE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 13",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "on_request",
+          "room": null,
+          "perPerson": {
+            "quint": null,
+            "quad": null,
+            "triple": null,
+            "double": null
+          },
+          "flatNote": "Synthetic note: on booking.",
+          "page": 3,
+          "row": 13,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "OLIVE SPECIMEN/HAZEL REHEARSAL",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 14",
+          "distanceMeters": 670,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "derived_per_person",
+          "room": 151,
+          "perPerson": {
+            "quint": 31,
+            "quad": 38,
+            "triple": 51,
+            "double": 76
+          },
+          "flatNote": null,
+          "page": 3,
+          "row": 14,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "IVORY MOCKUP PLAZA",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 15",
+          "distanceMeters": 710,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 163,
+          "perPerson": {
+            "quint": 33,
+            "quad": 41,
+            "triple": 55,
+            "double": 82
+          },
+          "flatNote": null,
+          "page": 3,
+          "row": 15,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "LINEN SAMPLE MANOR",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 16",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 167,
+          "perPerson": {
+            "quint": 34,
+            "quad": 42,
+            "triple": 56,
+            "double": 84
+          },
+          "flatNote": null,
+          "page": 3,
+          "row": 16,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "BASALT TEST PAVILION",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 17",
+          "distanceMeters": 790,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 197,
+          "perPerson": {
+            "quint": 40,
+            "quad": 50,
+            "triple": 66,
+            "double": 99
+          },
+          "flatNote": null,
+          "page": 3,
+          "row": 17,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "PEARL EXAMPLE LODGE",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 18",
+          "distanceMeters": 830,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "derived_per_person",
+          "room": 223,
+          "perPerson": {
+            "quint": 45,
+            "quad": 56,
+            "triple": 75,
+            "double": 112
+          },
+          "flatNote": null,
+          "page": 3,
+          "row": 18,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "INDIGO DEMO HEIGHTS",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 19",
+          "distanceMeters": null,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 241,
+          "perPerson": {
+            "quint": 49,
+            "quad": 61,
+            "triple": 81,
+            "double": 121
+          },
+          "flatNote": null,
+          "page": 3,
+          "row": 19,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "SAFFRON TRIAL GARDEN",
+          "aliasesPrinted": [],
+          "distanceText": "Synthetic distance note 20",
+          "distanceMeters": 910,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 263,
+          "perPerson": {
+            "quint": 53,
+            "quad": 66,
+            "triple": 88,
+            "double": 132
+          },
+          "flatNote": null,
+          "page": 3,
+          "row": 20,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "MARBLE PILOT REGENCY",
+          "aliasesPrinted": ["SILK ORCHARD KEEP"],
+          "distanceText": "Synthetic distance note 21",
+          "distanceMeters": 950,
+          "transportText": null,
+          "pricingMode": "derived_per_person",
+          "room": 269,
+          "perPerson": {
+            "quint": 54,
+            "quad": 68,
+            "triple": 90,
+            "double": 135
+          },
+          "flatNote": null,
+          "page": 3,
+          "row": 21,
+          "confidence": 0.95
+        },
+        {
+          "city": "madinah",
+          "name": "LOTUS EXAMPLE REST/CLOVER MOCK INN",
+          "aliasesPrinted": ["TULIP DRAFT QUARTER"],
+          "distanceText": "Synthetic distance note 22",
+          "distanceMeters": null,
+          "transportText": "Synthetic shuttle note",
+          "pricingMode": "derived_per_person",
+          "room": 179,
+          "perPerson": {
+            "quint": 36,
+            "quad": 45,
+            "triple": 60,
+            "double": 90
+          },
+          "flatNote": null,
+          "page": 3,
+          "row": 22,
+          "confidence": 0.95
+        }
+      ],
+      "warnings": []
+    }
+  ]
+}

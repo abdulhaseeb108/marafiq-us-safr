@@ -1,0 +1,40 @@
+{
+  // Proof of concept v2: Marafiq API + ClamAV in one Cloudflare Container, using the
+  // documented Durable Object container API (scheduling_policy "durable_object", public beta).
+  // Secrets are NOT listed here; set each with `wrangler secret put <NAME>` (README).
+  // No trailing commas anywhere: whether wrangler accepts them is not known. The folder's
+  // .prettierrc.json keeps Prettier from adding them back.
+  "name": "marafiq-api-poc-v2",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-04",
+  // Worker logs (console.log / console.error in src/). Where the CONTAINER's own output
+  // (the [clam] lines and the API log) appears is not confirmed: the docs list an
+  // `observability` key under containers[] too, with a shape that was not read.
+  // README, "Not verified", and checks 5 and 12.
+  "observability": { "enabled": true },
+  "containers": [
+    {
+      "class_name": "MarafiqApi",
+      "scheduling_policy": "durable_object",
+      // The size is chosen in code (src/marafiq-api.ts, start({ instance })); max_instances,
+      // instance_type and image are not used with this policy.
+      "images": {
+        "base": {
+          "dockerfile": "./Dockerfile",
+          // The Dockerfile copies the whole monorepo, so the build context is the repo root.
+          // Relative to this file is an ASSUMPTION: the docs example only shows ".". If wrangler
+          // reads it differently, build and push the image yourself instead
+          // (`wrangler containers build` / `push`, README check 3) and reference it by digest.
+          "build_context": "../.."
+        }
+      }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "API", "class_name": "MarafiqApi" }]
+  },
+  // Replaces `migrations`; the two cannot be combined.
+  "exports": {
+    "MarafiqApi": { "type": "durable-object", "storage": "sqlite" }
+  }
+}

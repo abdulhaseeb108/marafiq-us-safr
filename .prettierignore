@@ -1,0 +1,10 @@
+node_modules
+dist
+coverage
+.claude
+.impeccable
+package-lock.json
+# Build-pack documents are kept exactly as supplied
+CLAUDE.md
+docs
+.hallmark

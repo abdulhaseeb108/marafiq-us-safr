@@ -1,0 +1,352 @@
+/* Hallmark · v2.0.0 · theme: custom, sage and butter (owner palette) · genre: modern-minimal · redesign: full · public site · hero: Stage (/) · job: book */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V4 · weakest: R, close hues; buttons use a deeper sage for contrast */
+/* Hallmark · answered copy: verbatim · all wording, terms and notices are the owner's */
+
+@font-face {
+  font-family: 'Wix Madefor Display';
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/wix-madefor-display-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Wix Madefor Text';
+  font-weight: 400;
+  font-display: swap;
+  src: url('../assets/fonts/wix-madefor-text-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Wix Madefor Text';
+  font-weight: 500;
+  font-display: swap;
+  src: url('../assets/fonts/wix-madefor-text-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Wix Madefor Text';
+  font-weight: 600 700;
+  font-display: swap;
+  src: url('../assets/fonts/wix-madefor-text-600.woff2') format('woff2');
+}
+
+@theme {
+  --font-site-display: 'Wix Madefor Display', ui-sans-serif, system-ui, sans-serif;
+  --font-site-body: 'Wix Madefor Text', ui-sans-serif, system-ui, sans-serif;
+
+  /*
+   * Colour roles used by the shared components. The public site and the staff
+   * admin both swap in the sage ones under .public-theme.
+   */
+  --color-paper: oklch(98.4% 0.003 248);
+  --color-paper-2: oklch(100% 0 0);
+  --color-paper-3: oklch(96.8% 0.007 248);
+  --color-ink: oklch(20.8% 0.042 266);
+  --color-ink-2: oklch(37.2% 0.044 257);
+  --color-muted: oklch(44.6% 0.043 257);
+  --color-rule: oklch(92.9% 0.013 256);
+  --color-field: oklch(70.4% 0.04 257);
+  --color-accent: oklch(43.2% 0.095 166);
+  --color-accent-ink: oklch(100% 0 0);
+  --color-accent-hi: oklch(37.8% 0.077 169);
+  --color-accent-text: oklch(37.8% 0.077 169);
+  --color-focus: oklch(43.2% 0.095 166);
+  --color-note: oklch(41.4% 0.112 46);
+  --color-note-bg: oklch(96.2% 0.059 96);
+  --color-danger: oklch(44.4% 0.177 27);
+  --color-danger-bg: oklch(97.1% 0.013 17);
+
+  /*
+   * Sage and butter public palette. The four colours supplied by the owner are
+   * the --color-sage-* and --color-butter-* values. The rest are darker or paler
+   * shades of the same hues, used where text needs more contrast.
+   */
+  --color-sage: #7b9268;
+  --color-sage-light: #9cb687;
+  --color-butter: #f2f098;
+  --color-butter-pale: #fbf9ca;
+  --color-sage-soft: #c8d8ad;
+
+  /* Backgrounds of the service rows and step numbers. */
+  --color-tile-a: #9cb687;
+  --color-tile-b: #f2f098;
+  --color-tile-c: #dcead0;
+
+  --color-site-paper: #fcfcf2;
+  --color-site-card: #ffffff;
+  --color-site-soft: #f2f6e4;
+  --color-site-ink: #16240f;
+  --color-site-ink-2: #33432a;
+  --color-site-muted: #54624a;
+  --color-site-rule: #e1e8cd;
+  --color-site-field: var(--color-sage);
+  --color-site-accent: #43632d;
+  --color-site-accent-hi: #32501f;
+  --color-site-note: #5c3a0a;
+  --color-site-note-bg: var(--color-butter);
+  --color-site-danger: #9b1c1c;
+  --color-site-danger-bg: #fdeceb;
+  --color-site-deep: #223d27;
+  --color-site-deep-ink: var(--color-butter-pale);
+  --color-site-deep-muted: #cfdfc4;
+  --color-site-deep-rule: #4f7152;
+  --color-site-shade: rgb(52 84 40 / 0.22);
+
+  /* White paper for print and PDF. */
+  --color-print-paper: oklch(100% 0 0);
+  --color-print-soft: oklch(97% 0 0);
+  --color-print-ink: oklch(21% 0.016 268);
+  --color-print-rule: oklch(85% 0.009 268);
+}
+
+.public-theme {
+  --color-paper: var(--color-site-paper);
+  --color-paper-2: var(--color-site-card);
+  --color-paper-3: var(--color-site-soft);
+  --color-ink: var(--color-site-ink);
+  --color-ink-2: var(--color-site-ink-2);
+  --color-muted: var(--color-site-muted);
+  --color-rule: var(--color-site-rule);
+  --color-field: var(--color-site-field);
+  --color-accent: var(--color-site-accent);
+  --color-accent-ink: var(--color-site-card);
+  --color-accent-hi: var(--color-site-accent-hi);
+  --color-accent-text: var(--color-site-accent);
+  --color-focus: var(--color-site-accent);
+  --color-note: var(--color-site-note);
+  --color-note-bg: var(--color-site-note-bg);
+  --color-danger: var(--color-site-danger);
+  --color-danger-bg: var(--color-site-danger-bg);
+  --font-sans: var(--font-site-body);
+
+  color-scheme: light;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  caret-color: var(--color-accent);
+}
+
+/* Dark theme: deep emerald surfaces, pale text and butter-yellow actions. */
+@media screen {
+  html[data-theme='dark'] .public-theme {
+    --color-site-paper: #0d1914;
+    --color-site-card: #162a21;
+    --color-site-soft: #1f392c;
+    --color-site-ink: #f7f9ec;
+    --color-site-ink-2: #dae5d3;
+    --color-site-muted: #a8bfaa;
+    --color-site-rule: #2b4a3a;
+    --color-site-accent: #f2f098;
+    --color-site-accent-hi: #fbf9ca;
+    --color-site-note: #f6f4ad;
+    --color-site-note-bg: #23402e;
+    --color-site-danger: #ffb4ab;
+    --color-site-danger-bg: #48201f;
+    --color-site-shade: rgb(0 0 0 / 0.65);
+    --color-site-field: #6d9a7a;
+    --color-site-deep: #183626;
+    --color-site-deep-rule: #3d6a4e;
+    --color-tile-a: #2b5b41;
+    --color-tile-b: #1d4a4d;
+    --color-tile-c: #3b5a2c;
+    color-scheme: dark;
+  }
+}
+
+/* The header is the owner's butter yellow in both themes, with dark green text. */
+.public-theme .site-header {
+  --color-paper: var(--color-butter);
+  --color-paper-2: rgb(255 255 255 / 0.55);
+  --color-paper-3: rgb(255 255 255 / 0.8);
+  --color-ink: #16240f;
+  --color-muted: #45543a;
+  --color-rule: var(--color-sage-light);
+  --color-field: #5c7349;
+  --color-accent: #32501f;
+  --color-accent-ink: #ffffff;
+  --color-accent-text: #32501f;
+  --color-focus: #32501f;
+  color: var(--color-ink);
+  color-scheme: light;
+}
+
+.public-theme .site-header [role='combobox'] {
+  border-radius: 999px;
+}
+
+.public-theme .site-header option {
+  background: var(--color-butter-pale);
+}
+
+/* A butter-yellow card for what matters most: the total and the honesty notes. */
+.public-theme .well {
+  --color-paper-2: var(--color-butter);
+  --color-paper-3: var(--color-butter-pale);
+  --color-rule: var(--color-sage-light);
+  --color-note-bg: var(--color-site-card);
+  color: var(--color-ink);
+}
+
+.public-theme footer {
+  --color-paper: var(--color-site-deep);
+  --color-ink: var(--color-site-deep-ink);
+  --color-ink-2: var(--color-site-deep-ink);
+  --color-muted: var(--color-site-deep-muted);
+  --color-rule: var(--color-site-deep-rule);
+  --color-focus: var(--color-butter);
+  color: var(--color-ink);
+}
+
+.public-theme ::selection {
+  background: var(--color-butter);
+  color: #212b19;
+}
+
+.public-theme :is(h1, h2, h3) {
+  font-family: var(--font-site-display);
+  font-weight: 500;
+  letter-spacing: -0.022em;
+  overflow-wrap: break-word;
+  min-width: 0;
+  text-wrap: balance;
+}
+
+/* Urdu keeps its Nastaliq face and natural letter spacing. */
+html[lang='ur'] .public-theme,
+html[lang='ur'] .public-theme :is(h1, h2, h3) {
+  font-family: var(--font-urdu);
+  letter-spacing: normal;
+}
+
+/* Nastaliq stacks deeply, so large Urdu headlines need open lines. */
+html[lang='ur'] .public-theme h1 {
+  line-height: 2;
+}
+
+.public-theme .surface {
+  border-radius: 18px;
+  background: var(--color-paper-2);
+  box-shadow:
+    inset 0 0 0 1px var(--color-rule),
+    0 18px 40px -28px var(--color-site-shade);
+}
+
+.public-theme .hero-card {
+  border-radius: 18px;
+  background: var(--color-site-card);
+  box-shadow: 0 40px 70px -36px var(--color-site-shade);
+}
+
+@media screen {
+  html[data-theme='dark'] .public-theme .well {
+    --color-paper-2: #1f4c35;
+    --color-paper-3: #28593f;
+    --color-rule: #4e8566;
+    --color-note-bg: #122219;
+  }
+}
+
+/* The photograph is mostly white: take the glare off it on the dark page. */
+@media screen {
+  html[data-theme='dark'] .public-theme:not(.admin-theme) main img {
+    filter: brightness(0.9) saturate(1.08);
+  }
+}
+
+/* Estimates are printed and saved as PDF on white paper. */
+@media print {
+  .public-theme,
+  .public-theme .well,
+  html[data-theme='dark'] .public-theme,
+  html[data-theme='dark'] .public-theme .well {
+    color-scheme: light;
+    --color-paper: var(--color-print-paper);
+    --color-paper-2: var(--color-print-paper);
+    --color-paper-3: var(--color-print-soft);
+    --color-ink: var(--color-print-ink);
+    --color-ink-2: var(--color-print-ink);
+    --color-muted: var(--color-print-ink);
+    --color-rule: var(--color-print-rule);
+    --color-accent-text: var(--color-print-ink);
+    --color-note-bg: var(--color-print-soft);
+  }
+  .public-theme .surface,
+  .public-theme .well {
+    box-shadow: inset 0 0 0 1px var(--color-rule);
+  }
+}
+
+/* Room for the trip bar floating at the bottom: the end of the footer, and anything
+   reached by keyboard or a link, stay clear of it. */
+@media screen and (min-width: 64rem) {
+  html:has(.trip-float) {
+    scroll-padding-bottom: 7rem;
+  }
+  .public-theme:has(.trip-float) footer {
+    padding-bottom: 6rem;
+  }
+}
+
+/* About hero: a deep green sky that clears to the page, as the photograph rises into it. */
+.public-theme :is(.about-sky, .page-band) {
+  --color-paper: var(--color-site-deep);
+  --color-paper-3: var(--color-site-deep-rule);
+  --color-ink: var(--color-site-deep-ink);
+  --color-ink-2: var(--color-site-deep-ink);
+  --color-field: var(--color-site-deep-muted);
+  --color-accent: var(--color-butter);
+  --color-accent-hi: var(--color-butter-pale);
+  --color-accent-ink: var(--color-site-deep);
+  --color-accent-text: var(--color-site-deep-ink);
+  --color-focus: var(--color-butter);
+  background: var(--color-site-deep);
+  color: var(--color-ink);
+}
+
+.public-theme .about-sky {
+  background: linear-gradient(
+    to bottom,
+    var(--color-site-deep) 55%,
+    color-mix(in srgb, var(--color-site-deep), var(--color-sage))
+  );
+}
+
+/* Base UI popups are portalled: this keeps them on a card surface. */
+.public-theme.select-popup {
+  background: var(--color-paper-2);
+}
+
+/* Estimates print on white paper, so the title band prints plain. */
+@media print {
+  .public-theme .page-band {
+    --color-ink: var(--color-print-ink);
+    --color-ink-2: var(--color-print-ink);
+    background: none;
+    padding-inline: 0;
+    padding-block: 0;
+  }
+}
+
+/* Dark theme's accent text is already pale; the button needs dark text on butter. */
+html[data-theme='dark'] .public-theme :is(.about-sky, .page-band) {
+  --color-accent-ink: var(--color-site-paper);
+}
+
+.public-theme .about-photo {
+  position: relative;
+}
+
+.public-theme .about-photo img {
+  mask-image:
+    linear-gradient(to bottom, transparent, black 30%),
+    linear-gradient(to right, transparent, black 8%, black 92%, transparent);
+  mask-composite: intersect;
+}
+
+/* The foot of the photograph melts into the page, as cloud would. */
+.public-theme .about-photo::after {
+  content: '';
+  position: absolute;
+  inset-inline: calc(50% - 50vw);
+  bottom: 0;
+  height: 28%;
+  background: linear-gradient(to bottom, transparent, var(--color-site-paper));
+  pointer-events: none;
+}
