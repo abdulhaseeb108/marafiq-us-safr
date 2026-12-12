@@ -923,7 +923,9 @@
     },
     "networkError": "We couldn't connect. Please check your connection and try again.",
     "unconfirmed": "We couldn't confirm that this was received. Please reload the page and check, or contact us.",
-    "tooMany": "Too many attempts. Please wait a while and try again."
+    "tooMany": "Too many attempts. Please wait a while and try again.",
+    "datePlaceholder": "DD/MM/YYYY",
+    "openCalendar": "Choose a date from the calendar"
   },
   "about": {
     "title": "A thoughtful companion for a sacred journey",
@@ -1325,7 +1327,10 @@
         "detail": "Not shared"
       }
     },
-    "roomAdded": "Added so that everyone has a bed."
+    "roomAdded": "Added so that everyone has a bed.",
+    "showCities": "Show all cities",
+    "hasFlightEstimate": "Flight estimate",
+    "useTypedCity": "Use \"{{city}}\""
   },
   "inquiry": {
     "title": "Request a quote",

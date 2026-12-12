@@ -6,7 +6,6 @@ import {
   EXTRAS,
   MAX_INFANTS,
   MAX_ROOMS,
-  PAKISTAN_AIRPORTS,
   ROOM_OCCUPANCIES,
   type CalculationResult,
   type PublicHotel,
@@ -15,6 +14,8 @@ import {
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
+import { CityCombobox } from '../../components/CityCombobox';
+import { DatePicker } from '../../components/DatePicker';
 import { ApiRequestError, api } from '../../lib/api';
 import { fieldErrors, publicFailureKey } from '../../lib/fieldMessages';
 import { useCurrency } from '../../components/CurrencyContext';
@@ -42,6 +43,8 @@ import { ResultView } from './ResultView';
 
 const fieldId = (path: string) => `f-${path.replace(/\./g, '-')}`;
 const input = `mt-1 block min-h-11 w-full scroll-mb-24 rounded-[10px] border border-field bg-paper-2 px-3 ${focusRing}`;
+/** The same box without the top margin, for fields that wrap their own input. */
+const inputBox = `block min-h-11 w-full scroll-mb-24 rounded-[10px] border border-field bg-paper-2 px-3 ${focusRing}`;
 const stepperButton = `flex size-11 touch-manipulation items-center justify-center border border-field bg-paper-2 text-accent-text first:rounded-l-md last:rounded-r-md active:bg-accent/25 disabled:cursor-not-allowed disabled:bg-paper-3 disabled:text-muted ${focusRing}`;
 const stepperInput = `min-h-11 w-14 scroll-mb-24 border-y border-field bg-paper-2 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${focusRing}`;
 
@@ -339,10 +342,6 @@ export function UmrahPage() {
   const nextKey = useRef(2);
   const choiceId = useId();
 
-  /** Cities staff have a flight estimate for that are not in the airport list. */
-  const otherCities = (config.status === 'ready' ? config.data.departureCities : []).filter(
-    (city) => !PAKISTAN_AIRPORTS.some((a) => a.city.toLowerCase() === city.trim().toLowerCase()),
-  );
   const today = todayInPakistan();
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -457,29 +456,17 @@ export function UmrahPage() {
             <label htmlFor={fieldId('departureCity')} className="font-medium">
               {t('calc.departureCity')}
             </label>
-            <select
+            <CityCombobox
               id={fieldId('departureCity')}
               value={form.departureCity}
-              onChange={(e) => set('departureCity', e.target.value)}
-              aria-invalid={errors.departureCity ? true : undefined}
-              aria-describedby={
-                errors.departureCity ? `${fieldId('departureCity')}-error` : undefined
-              }
-              className={input}
-            >
-              <option value="">{t('calc.chooseCity')}</option>
-              {PAKISTAN_AIRPORTS.map((airport) => (
-                <option key={airport.code} value={airport.city}>
-                  {`${i18n.language === 'ur' ? airport.labelUr : (airport.label ?? airport.city)} (${ltr(airport.code, i18n.language)})`}
-                </option>
-              ))}
-              {otherCities.map((city) => (
-                <option key={city} value={city}>
-                  {city}
-                </option>
-              ))}
-              <option value={OTHER_CITY}>{t('calc.otherCity')}</option>
-            </select>
+              onChange={(value) => set('departureCity', value)}
+              withEstimate={config.status === 'ready' ? config.data.departureCities : []}
+              other={{ value: OTHER_CITY, label: t('calc.otherCity') }}
+              invalid={Boolean(errors.departureCity)}
+              describedBy={errors.departureCity ? `${fieldId('departureCity')}-error` : undefined}
+              inputClassName={inputBox}
+              className="mt-1"
+            />
             <ErrorText id={fieldId('departureCity')} error={errors.departureCity} />
             {form.departureCity === OTHER_CITY && (
               <div className="mt-2">
@@ -504,18 +491,15 @@ export function UmrahPage() {
               <label htmlFor={fieldId('arrivalDate')} className="font-medium">
                 {t('calc.arrivalDate')}
               </label>
-              <input
+              <DatePicker
                 id={fieldId('arrivalDate')}
-                type="date"
                 min={today}
                 value={form.arrivalDate}
-                onChange={(e) => set('arrivalDate', e.target.value)}
-                aria-invalid={errors.arrivalDate ? true : undefined}
-                aria-describedby={
-                  errors.arrivalDate ? `${fieldId('arrivalDate')}-error` : undefined
-                }
-                className={input}
-                dir="ltr"
+                onChange={(value) => set('arrivalDate', value)}
+                invalid={Boolean(errors.arrivalDate)}
+                describedBy={errors.arrivalDate ? `${fieldId('arrivalDate')}-error` : undefined}
+                inputClassName={inputBox}
+                className="mt-1"
               />
               <ErrorText id={fieldId('arrivalDate')} error={errors.arrivalDate} />
             </div>

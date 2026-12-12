@@ -13,6 +13,7 @@ import { useAuth } from '../../auth/AuthContext';
 import {
   Alert,
   Button,
+  DateField,
   Field,
   Note,
   Section,
@@ -447,15 +448,14 @@ export function QuoteBuilderPage() {
             }}
           />
           <div className="max-w-xs">
-            <Field
+            <DateField
               id="q-expires"
               label={t('admin.quotes.expiresOn')}
-              type="date"
               disabled={!editable}
               value={expiresOn}
               error={fields.expiresOn}
-              onChange={(e) => {
-                setExpiresOn(e.target.value);
+              onChange={(value) => {
+                setExpiresOn(value);
                 setDirty(true);
               }}
             />

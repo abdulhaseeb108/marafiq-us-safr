@@ -56,3 +56,15 @@ export const PAKISTAN_AIRPORTS: readonly PakistanAirport[] = [
   { code: 'TUK', city: 'Turbat', labelUr: 'تربت' },
   { code: 'PZH', city: 'Zhob', labelUr: 'ژوب' },
 ];
+
+/** The listed airport for this city name (case and surrounding spaces ignored). */
+export function findAirport(city: string): PakistanAirport | undefined {
+  const wanted = city.trim().toLowerCase();
+  return PAKISTAN_AIRPORTS.find((airport) => airport.city.toLowerCase() === wanted);
+}
+
+/** "Karachi (KHI)" for a listed city; any other name as given. */
+export function cityWithCode(city: string): string {
+  const airport = findAirport(city);
+  return airport ? `${airport.city} (${airport.code})` : city;
+}

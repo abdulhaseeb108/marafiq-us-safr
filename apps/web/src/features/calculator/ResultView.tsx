@@ -3,7 +3,14 @@
  * pack, sheet issue date and currency; missing pieces say "Request a quote"
  * and are not in the totals; partial totals are labelled.
  */
-import type { CalculationResult, FlightLine, HotelLine, LineItem, VisaLine } from '@marafiq/shared';
+import {
+  cityWithCode,
+  type CalculationResult,
+  type FlightLine,
+  type HotelLine,
+  type LineItem,
+  type VisaLine,
+} from '@marafiq/shared';
 import { forwardRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -124,7 +131,7 @@ function FlightRow({ line }: { line: FlightLine }) {
     <>
       <p className="font-semibold">
         {t('calc.flightLine', {
-          city: ltr(line.originCity, i18n.language),
+          city: ltr(cityWithCode(line.originCity), i18n.language),
           airport: ltr(line.destination, i18n.language),
         })}
       </p>

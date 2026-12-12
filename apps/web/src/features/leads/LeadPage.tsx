@@ -1,4 +1,10 @@
-import { formatMinor, type Assignee, type LeadDetail, type QuoteDetail } from '@marafiq/shared';
+import {
+  cityWithCode,
+  formatMinor,
+  type Assignee,
+  type LeadDetail,
+  type QuoteDetail,
+} from '@marafiq/shared';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -220,7 +226,7 @@ export function LeadPage() {
               adults: trip.travelers.adults,
               children: trip.travelers.children,
               infants: trip.travelers.infants,
-              from: trip.departureCity || '—',
+              from: trip.departureCity ? cityWithCode(trip.departureCity) : '—',
             })}
           </p>
           {!!trip.travelers.childrenWithoutBed && (

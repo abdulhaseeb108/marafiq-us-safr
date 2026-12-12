@@ -224,10 +224,12 @@ describe('master data pages', () => {
     const ui = userEvent.setup();
     renderAt('/admin/flight-estimates');
 
-    await ui.type(await screen.findByLabelText('Departure city'), 'Islamabad');
+    // Cities are found by name or airport code.
+    await ui.type(await screen.findByRole('combobox', { name: 'Departure city' }), 'ISB');
+    await ui.click(await screen.findByRole('option', { name: /Islamabad/ }));
     await ui.type(screen.getByLabelText('Low (PKR per adult)'), '150,000');
     await ui.type(screen.getByLabelText('High (PKR per adult)'), '210000');
-    await ui.type(screen.getByLabelText('Valid until'), '2027-01-31');
+    await ui.type(screen.getByLabelText('Valid until'), '31/01/2027');
     await ui.type(screen.getByLabelText('Source'), 'partner quote');
     await ui.click(screen.getByRole('button', { name: 'Add estimate' }));
 
