@@ -538,7 +538,7 @@ describe('quotes', () => {
     const lead = await LeadModel.findById(leadId).lean();
     expect(lead?.status).toBe('quote_in_progress');
     const steps = await AuditEventModel.find({ action: 'lead.status', entityId: leadId })
-      .sort({ at: 1 })
+      .sort({ at: 1, _id: 1 }) // both steps can share a millisecond
       .lean();
     expect(steps.map((s) => (s.after as { status: string }).status)).toEqual([
       'contacted',
