@@ -1,0 +1,26 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+
+# Local uploads (dev storage adapter, Phase 3)
+.local-storage/
+
+# Test output
+playwright-report/
+test-results/
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+npm-debug.log*
+
+# Local database backups (npm run backup without R2)
+.local-backups/

@@ -1,0 +1,3919 @@
+diff --git a/.env.example b/.env.example
+index ee67293..c14cdac 100644
+--- a/.env.example
++++ b/.env.example
+@@ -28,8 +28,20 @@ SEED_ADMIN_PASSWORD=
+ # Starting SAR->PKR rate used by `npm run seed` when no rate exists yet.
+ # A decimal string. Change it later in the admin portal, not here.
+ SEED_FX_RATE=75.00
+-# Origin of the web app, used for the CORS allow-list
+-WEB_ORIGIN=http://localhost:5173
++# CORS allow-list: comma-separated browser origins allowed to call the API from
++# another origin. Leave blank: the site and the API share one origin (Vite proxy
++# in development, the Pages Function in production; docs/DEPLOY.md).
++WEB_ORIGIN=
++
++# Production only: reverse proxies in front of the API, so rate limits and the
++# audit log see the visitor's real IP. Confirm the value on staging
++# (docs/DEPLOY.md section 9, step 4).
++TRUST_PROXY_HOPS=1
++
++# Production: a long random string (openssl rand -hex 32), also set in the
++# Cloudflare Pages project. The API then refuses requests that skip the site's
++# proxy. Leave blank in development.
++ORIGIN_PROXY_SECRET=
+ 
+ # Cloudflare R2 (S3-compatible) for original rate-sheet files.
+ # Leave all four blank in development: files then go to the .local-storage
+@@ -73,8 +85,10 @@ DOCUMENT_MAX_EVIDENCE_BYTES=33554432
+ DOCUMENT_EVIDENCE_CHUNK_BYTES=49152
+ DOCUMENT_MAX_CONCURRENT_UPLOADS=2
+ 
+-# Error reporting
++# Error reporting (Sentry). Blank = off. Events are scrubbed of request data
++# and messages before they are sent (apps/api/src/lib/monitoring.ts).
+ SENTRY_DSN=
++SENTRY_RELEASE=
+ 
+ # Public base URL used in quote links. Required in production, where it must be the
+ # real https address (e.g. https://your-domain.com). Blank in development = the
+@@ -86,3 +100,13 @@ PUBLIC_SITE_URL=
+ # E2E_ALLOW_DB_RESET=true set in its environment. Never set that flag here or on
+ # a server. Not read by the API itself.
+ E2E_MONGODB_URI=mongodb://127.0.0.1:27017/marafiq_e2e
++
++# Backups (npm run backup / npm run restore; docs/DEPLOY.md sections 10-11).
++# Blank in development: backups go to the .local-backups folder. In production
++# the backup job needs its own private bucket, never R2_BUCKET, and MongoDB
++# Database Tools 100.3+ (mongodump, mongorestore).
++BACKUP_BUCKET=
++BACKUP_RETENTION_DAYS=30
++BACKUP_KEEP_MIN=7
++MONGODUMP_PATH=
++MONGORESTORE_PATH=
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 92f1052..83f81d4 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -19,6 +19,8 @@ jobs:
+           node-version: 22
+           cache: npm
+       - run: npm ci
++      # Phase 7: fail on any high or critical advisory, in runtime or dev dependencies.
++      - run: npm audit --audit-level=high
+       - run: npm run lint
+       - run: npm test
+       - run: npm run build
+diff --git a/.gitignore b/.gitignore
+index cd3b916..a2c2498 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -21,3 +21,6 @@ test-results/
+ .vscode/*
+ !.vscode/extensions.json
+ npm-debug.log*
++
++# Local database backups (npm run backup without R2)
++.local-backups/
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 818bb04..f1b63e7 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -5,10 +5,10 @@ Read this file at the start of every session. Then read the doc named in the cur
+ ## What we are building
+ A bilingual (English + Urdu, RTL) Umrah planning and assisted-quote website for Pakistan-origin travelers, operated by a Pakistan SMC private limited company. Staff upload supplier rate sheets (PDF/image from WhatsApp); the system extracts them with the Claude API, staff review and publish, and the public calculator prices trips from the published rates. Customers request a confirmed quote; staff build and send a dated quote. **No online payments in this version.**
+ 
+-Full detail: `docs/01-PRODUCT-SPEC.md`, `docs/02-DATA-MODEL-AND-API.md`, `docs/03-RATE-SHEET-INGESTION-AND-PRICING.md`, `docs/04-BUILD-PHASES.md`.
++Full detail: `docs/01-PRODUCT-SPEC.md`, `docs/02-DATA-MODEL-AND-API.md`, `docs/03-RATE-SHEET-INGESTION-AND-PRICING.md`, `docs/04-BUILD-PHASES.md`. Deployment, backups and the launch checklist: `docs/DEPLOY.md`.
+ 
+ ## Stack (do not substitute without asking)
+-- Monorepo (npm workspaces): `apps/web` (React + Vite + TypeScript + Tailwind + react-i18next), `apps/api` (Node 20 + Express + TypeScript), `packages/shared` (Zod schemas, enums, money helpers).
++- Monorepo (npm workspaces): `apps/web` (React + Vite + TypeScript + Tailwind + react-i18next), `apps/api` (Node 22 + Express + TypeScript), `packages/shared` (Zod schemas, enums, money helpers).
+ - MongoDB with Mongoose. Validation: Zod on every request body and on every Claude extraction result.
+ - Auth: staff = email + password (argon2), short-lived JWT in httpOnly cookie + refresh cookie, TOTP 2FA for admin role. Customers = no account; they open quotes by private token link.
+ - Files: S3-compatible bucket (Cloudflare R2) via `@aws-sdk/client-s3`. Email: Resend. Errors: Sentry.
+@@ -36,7 +36,7 @@ Full detail: `docs/01-PRODUCT-SPEC.md`, `docs/02-DATA-MODEL-AND-API.md`, `docs/0
+ - Accessibility target: WCAG 2.2 AA. Mobile first (test at 360px width).
+ 
+ ## Commands (create these scripts in Phase 0)
+-`npm run dev` · `npm run build` · `npm test` · `npm run lint` · `npm run seed` · `npm run e2e`
++`npm run dev` · `npm run build` · `npm test` · `npm run lint` · `npm run seed` · `npm run e2e` · `npm run backup` · `npm run restore`
+ 
+ ## Working method
+ For each task: restate the goal in two lines, list files you will touch, write tests first for pricing/status/permissions, implement, run tests, then report: what changed, assumptions made, what to test by hand. If a requirement is ambiguous, pick the safest option in `docs/05-OPEN-DECISIONS.md`, note it, and continue; do not stop to ask unless data loss or security is involved.
+diff --git a/apps/api/package.json b/apps/api/package.json
+index 7f6f97a..f586ce0 100644
+--- a/apps/api/package.json
++++ b/apps/api/package.json
+@@ -9,17 +9,22 @@
+     "start": "node dist/server.js",
+     "typecheck": "tsc --noEmit",
+     "test": "vitest run",
+-    "seed": "tsx src/scripts/seed.ts"
++    "seed": "tsx src/scripts/seed.ts",
++    "backup": "tsx src/scripts/backup.ts",
++    "restore": "tsx src/scripts/restore.ts",
++    "db:indexes": "tsx src/scripts/db-indexes.ts"
+   },
+   "dependencies": {
+     "@anthropic-ai/sdk": "^1.8.0",
+     "@aws-sdk/client-s3": "^3.1166.0",
+     "@marafiq/shared": "*",
++    "@sentry/node": "^11.13.0",
+     "argon2": "^0.45.2",
+     "cookie-parser": "^1.4.7",
+     "dotenv": "^18.0.10",
+     "exceljs": "^4.4.0",
+     "express": "^5.3.0",
++    "helmet": "^8.3.0",
+     "jsonwebtoken": "^9.0.3",
+     "mongoose": "^9.12.1",
+     "multer": "^2.5.0",
+diff --git a/apps/api/src/adapters/email/email.ts b/apps/api/src/adapters/email/email.ts
+index 6ac0160..9341ae6 100644
+--- a/apps/api/src/adapters/email/email.ts
++++ b/apps/api/src/adapters/email/email.ts
+@@ -1,3 +1,5 @@
++import { log } from '../../lib/logger.js';
++
+ /**
+  * Outgoing email (docs/02 section 5). The app only depends on this interface:
+  * Resend in production, a log-only stand-in in development, memory in tests.
+@@ -19,7 +21,10 @@ export interface EmailAdapter {
+ export class LogEmail implements EmailAdapter {
+   readonly name = 'log only (no RESEND_API_KEY)';
+   async send(message: EmailMessage): Promise<void> {
+-    console.log(`[email] ${message.kind}: "${message.subject}" (not sent: log-only adapter)`);
++    log.info('email not sent (log-only adapter)', {
++      kind: message.kind,
++      subject: message.subject,
++    });
+   }
+ }
+ 
+diff --git a/apps/api/src/app.ts b/apps/api/src/app.ts
+index 7e7feff..ea8f461 100644
+--- a/apps/api/src/app.ts
++++ b/apps/api/src/app.ts
+@@ -1,13 +1,19 @@
+ import type { ApiError } from '@marafiq/shared';
+ import cookieParser from 'cookie-parser';
+ import express, { type ErrorRequestHandler, type Express, type RequestHandler } from 'express';
++import helmet from 'helmet';
+ import { LogEmail, type EmailAdapter } from './adapters/email/email.js';
+ import { MemoryStorage, type StorageAdapter } from './adapters/storage/storage.js';
+ import type { ExtractionAdapter } from './adapters/extraction/extraction.js';
+ import type { AppConfig } from './config/app-config.js';
+ import type { AdminRoute } from './lib/admin-route.js';
+ import { HttpError, conflict, isDuplicateKeyError } from './lib/http-error.js';
++import { corsAllowList } from './lib/cors.js';
++import { errorName, log } from './lib/logger.js';
++import { reportError } from './lib/monitoring.js';
++import { requireOriginSecret } from './lib/origin-lock.js';
+ import { FailureLimiter } from './lib/rate-limiter.js';
++import { rememberBase, requestLog, routeLabel } from './lib/request-log.js';
+ import { auditAdminRoutes } from './modules/audit/audit.routes.js';
+ import { makeAuthMiddleware } from './modules/auth/auth.middleware.js';
+ import { createAuthRouter } from './modules/auth/auth.routes.js';
+@@ -87,7 +93,7 @@ const notFoundHandler: RequestHandler = (_req, res) => {
+ 
+ function makeErrorHandler(config: AppConfig): ErrorRequestHandler {
+   // Express identifies error handlers by their four arguments.
+-  return (err: unknown, _req, res, _next) => {
++  return (err: unknown, req, res, _next) => {
+     if (err instanceof HttpError) {
+       if (err.headers) res.set(err.headers);
+       const body: ApiError = {
+@@ -133,10 +139,13 @@ function makeErrorHandler(config: AppConfig): ErrorRequestHandler {
+       res.status(status).json(body);
+       return;
+     }
+-    // Log the error name only: no request bodies or personal data in logs.
++    // Error name, route pattern and request id only: no bodies, URLs or personal data.
++    const route = routeLabel(req);
++    const requestId = req.requestId ?? 'none';
+     if (config.nodeEnv !== 'test') {
+-      console.error('Unhandled error:', err instanceof Error ? err.name : 'unknown');
++      log.error('unhandled error', { error: errorName(err), route, requestId });
+     }
++    reportError(err, { route, requestId });
+     const body: ApiError = { error: { code: 'internal_error', message: 'Something went wrong' } };
+     res.status(500).json(body);
+   };
+@@ -157,14 +166,31 @@ export function createApp(options: { config: AppConfig; deps?: Partial<AppDeps>
+ 
+   const app = express();
+   app.disable('x-powered-by');
+-  app.set('trust proxy', config.trustProxy ? 1 : false);
++  app.set('trust proxy', config.trustProxy === true ? 1 : config.trustProxy);
++  app.use(requestLog);
++  app.use(
++    helmet({
++      // The API returns JSON and supplier files, never pages: the web app's
++      // policy lives in apps/web/public/_headers. Staff view PDF originals in
++      // a frame on the same site, so framing is limited to that origin.
++      contentSecurityPolicy: false,
++      frameguard: { action: 'sameorigin' },
++      crossOriginResourcePolicy: { policy: 'same-site' },
++    }),
++  );
++  app.use(requireOriginSecret(config.originProxySecret));
++  app.use(corsAllowList(config.webOrigins));
+   app.use(express.json({ limit: '100kb' }));
+   app.use(cookieParser());
+ 
+   // Public
+-  app.use('/api/v1/health', healthRouter);
+-  app.use('/api/v1/public', createPublicRouter({ email: deps.email, config }));
+-  app.use('/api/v1/auth', createAuthRouter({ config, limiter }, requireAuth));
++  app.use('/api/v1/health', rememberBase, healthRouter);
++  app.use(
++    '/api/v1/public',
++    rememberBase,
++    createPublicRouter({ email: deps.email, config }, config.publicRateLimits),
++  );
++  app.use('/api/v1/auth', rememberBase, createAuthRouter({ config, limiter }, requireAuth));
+ 
+   // Staff only: each route is mounted behind sign-in and its role check.
+   for (const route of adminRoutes) {
+diff --git a/apps/api/src/config/app-config.ts b/apps/api/src/config/app-config.ts
+index e2c38cf..091f8b0 100644
+--- a/apps/api/src/config/app-config.ts
++++ b/apps/api/src/config/app-config.ts
+@@ -1,5 +1,6 @@
+ import { RATE_SHEET_MAX_BYTES } from '@marafiq/shared';
+-import type { Env } from './env.js';
++import { DEFAULT_PUBLIC_RATE_LIMITS, type PublicRateLimits } from '../lib/public-limits.js';
++import { parseWebOrigins, type Env } from './env.js';
+ import type { DocumentParserLimits } from '../modules/document-intelligence/document-parser-limits.js';
+ 
+ /** The Vite dev server (apps/web/vite.config.ts: port 5175). */
+@@ -15,8 +16,18 @@ export interface AppConfig {
+   totpKey: Buffer;
+   cookieDomain?: string;
+   secureCookies: boolean;
+-  /** Trust one reverse proxy hop for the client IP (rate limits, audit). */
+-  trustProxy: boolean;
++  /**
++   * Reverse proxies in front of the API, for the client IP (rate limits,
++   * audit). A number is a hop count; false trusts none. Tests use true (one
++   * hop) so they can pick a client IP with X-Forwarded-For.
++   */
++  trustProxy: boolean | number;
++  /** Per-IP limits on /public; null turns them off (tests only). */
++  publicRateLimits: PublicRateLimits | null;
++  /** Origins allowed by CORS; empty for the same-origin deployment. */
++  webOrigins: string[];
++  /** When set, only requests carrying it (from the site proxy) are served. */
++  originProxySecret?: string;
+   accessTtlSeconds: number;
+   refreshTtlSeconds: number;
+   /** How long a "password OK, 2FA pending" step stays valid. */
+@@ -47,7 +58,10 @@ export function configFromEnv(env: Env): AppConfig {
+         : undefined,
+     // Plain-http localhost cannot store Secure cookies in every browser.
+     secureCookies: env.NODE_ENV !== 'development',
+-    trustProxy: production,
++    trustProxy: production ? env.TRUST_PROXY_HOPS : false,
++    publicRateLimits: DEFAULT_PUBLIC_RATE_LIMITS,
++    webOrigins: parseWebOrigins(env.WEB_ORIGIN),
++    originProxySecret: env.ORIGIN_PROXY_SECRET,
+     accessTtlSeconds: 15 * 60,
+     refreshTtlSeconds: 7 * 24 * 60 * 60,
+     mfaTtlSeconds: 5 * 60,
+diff --git a/apps/api/src/config/env.ts b/apps/api/src/config/env.ts
+index 6b74154..ab5e2b2 100644
+--- a/apps/api/src/config/env.ts
++++ b/apps/api/src/config/env.ts
+@@ -13,8 +13,8 @@ const secret = z.preprocess(
+ );
+ 
+ /**
+- * Variables the API needs so far. Later phases add theirs here
+- * (R2, Resend, Anthropic, Sentry) with validation.
++ * Every variable the API reads, validated once at startup (docs/DEPLOY.md
++ * lists them per environment).
+  */
+ const EnvSchema = z
+   .object({
+@@ -47,6 +47,24 @@ const EnvSchema = z
+      * production (https only, checked below); defaults to the dev site otherwise.
+      */
+     PUBLIC_SITE_URL: optionalString,
++    /**
++     * Comma-separated browser origins allowed to call the API across origins
++     * (CORS). Blank when the site and API share one origin, the standard set-up.
++     */
++    WEB_ORIGIN: optionalString,
++    /** Reverse proxies in front of the API in production (docs/DEPLOY.md). */
++    TRUST_PROXY_HOPS: z.preprocess(
++      blankToUndefined,
++      z.coerce.number().int().min(0).max(5).default(1),
++    ),
++    /** Shared with the site's proxy; when set, requests that skip the proxy are refused. */
++    ORIGIN_PROXY_SECRET: z.preprocess(
++      blankToUndefined,
++      z.string().min(32, 'must be at least 32 characters').optional(),
++    ),
++    /** Error reporting. Blank = off. */
++    SENTRY_DSN: z.preprocess(blankToUndefined, z.url('must be a valid URL').optional()),
++    SENTRY_RELEASE: optionalString,
+     SEED_ADMIN_EMAIL: optionalString,
+     SEED_ADMIN_PASSWORD: optionalString,
+     DOCUMENT_MAX_FILE_BYTES: positiveInteger(20 * 1024 * 1024, 100 * 1024 * 1024),
+@@ -94,6 +112,10 @@ const EnvSchema = z
+         path: ['MAIL_FROM'],
+       });
+     }
++    const originProblem = webOriginsProblem(env.WEB_ORIGIN, env.NODE_ENV);
++    if (originProblem) {
++      context.addIssue({ code: 'custom', message: originProblem, path: ['WEB_ORIGIN'] });
++    }
+     const siteUrlProblem = publicSiteUrlProblem(env.PUBLIC_SITE_URL, env.NODE_ENV);
+     if (siteUrlProblem) {
+       context.addIssue({ code: 'custom', message: siteUrlProblem, path: ['PUBLIC_SITE_URL'] });
+@@ -125,6 +147,36 @@ function publicSiteUrlProblem(value: string | undefined, nodeEnv: string): strin
+   return null;
+ }
+ 
++/** WEB_ORIGIN as a list; empty when not set. */
++export function parseWebOrigins(value: string | undefined): string[] {
++  return (value ?? '')
++    .split(',')
++    .map((origin) => origin.trim())
++    .filter((origin) => origin !== '');
++}
++
++/**
++ * Each entry must be a bare origin (scheme, host, optional port), exactly as a
++ * browser sends it in the Origin header; https only in production.
++ */
++function webOriginsProblem(value: string | undefined, nodeEnv: string): string | null {
++  for (const origin of parseWebOrigins(value)) {
++    let url: URL;
++    try {
++      url = new URL(origin);
++    } catch {
++      return `"${origin}" is not a valid origin`;
++    }
++    if (url.origin !== origin) {
++      return `"${origin}" must be an origin only, e.g. https://example.com (no path or trailing slash)`;
++    }
++    if (nodeEnv === 'production' && url.protocol !== 'https:') {
++      return 'must use https in production';
++    }
++  }
++  return null;
++}
++
+ export type Env = z.infer<typeof EnvSchema>;
+ 
+ export function loadEnv(
+diff --git a/apps/api/src/db/connect.test.ts b/apps/api/src/db/connect.test.ts
+new file mode 100644
+index 0000000..d6668c9
+--- /dev/null
++++ b/apps/api/src/db/connect.test.ts
+@@ -0,0 +1,30 @@
++import { describe, expect, it } from 'vitest';
++// Registers every model, as the server does.
++import '../app.js';
++import { HotelModel } from '../modules/hotels/hotel.model.js';
++import { syncIndexes } from './connect.js';
++
++const indexNames = async () => (await HotelModel.collection.indexes()).map((index) => index.name);
++
++describe('syncIndexes', () => {
++  it('in production mode keeps an index no schema declares, and reports it', async () => {
++    await HotelModel.collection.createIndex({ legacyField: 1 }, { name: 'legacyField_1' });
++    const problems = await syncIndexes({ drop: false });
++    expect(await indexNames()).toContain('legacyField_1');
++    expect(problems).toContain('Hotel: index "legacyField_1" is no longer declared and was kept');
++  });
++
++  it('in development mode drops it', async () => {
++    await HotelModel.collection.createIndex({ legacyField: 1 }, { name: 'legacyField_1' });
++    expect(await syncIndexes({ drop: true })).toEqual([]);
++    expect(await indexNames()).not.toContain('legacyField_1');
++  });
++
++  it('creates missing declared indexes in both modes', async () => {
++    await HotelModel.collection.dropIndexes();
++    const declared = (await HotelModel.diffIndexes()).toCreate.length;
++    expect(declared).toBeGreaterThan(0);
++    await syncIndexes({ drop: false });
++    expect((await HotelModel.diffIndexes()).toCreate).toEqual([]);
++  });
++});
+diff --git a/apps/api/src/db/connect.ts b/apps/api/src/db/connect.ts
+index bb8db4e..733e805 100644
+--- a/apps/api/src/db/connect.ts
++++ b/apps/api/src/db/connect.ts
+@@ -8,21 +8,38 @@ export async function connectDb(uri: string): Promise<void> {
+ }
+ 
+ /**
+- * Make the database's indexes match the schemas: create missing ones and drop
+- * any that a schema no longer declares. Run at startup. The collections are
+- * small (hundreds of rows), so this takes moments.
++ * Make the database's indexes match the schemas. Run at startup. The
++ * collections are small (hundreds of rows), so this takes moments.
++ *
++ * - `drop: true` (development and tests): create missing indexes and drop any
++ *   that a schema no longer declares.
++ * - `drop: false` (production): create missing indexes only. An index that a
++ *   schema no longer declares is reported, never dropped by a restart; remove
++ *   it on purpose with `npm run db:indexes -w @marafiq/api` (docs/DEPLOY.md).
+  *
+  * A failure is reported and startup continues: the API still works, because
+  * the services check uniqueness themselves; the index is the second line of
+  * defence. Returns the problems so the caller can log them.
+  */
+-export async function syncIndexes(): Promise<string[]> {
++export async function syncIndexes(options: { drop: boolean }): Promise<string[]> {
+   const problems: string[] = [];
+   for (const name of mongoose.modelNames()) {
++    const model = mongoose.model(name);
+     try {
+-      await mongoose.model(name).syncIndexes();
++      if (options.drop) {
++        await model.syncIndexes();
++        continue;
++      }
++      await model.createIndexes();
++      const { toDrop } = await model.diffIndexes();
++      for (const index of toDrop) {
++        problems.push(`${name}: index "${index}" is no longer declared and was kept`);
++      }
+     } catch (error) {
+-      problems.push(`${name}: ${error instanceof Error ? error.message : 'unknown error'}`);
++      // Name and code only: a duplicate-key message quotes the duplicated value.
++      const code = (error as { code?: unknown } | null)?.code;
++      const kind = error instanceof Error ? error.name : 'unknown error';
++      problems.push(`${name}: ${kind}${typeof code === 'number' ? ` (code ${code})` : ''}`);
+     }
+   }
+   return problems;
+diff --git a/apps/api/src/lib/cors.ts b/apps/api/src/lib/cors.ts
+new file mode 100644
+index 0000000..3bff4be
+--- /dev/null
++++ b/apps/api/src/lib/cors.ts
+@@ -0,0 +1,35 @@
++import type { RequestHandler } from 'express';
++
++const ALLOWED_METHODS = 'GET, POST, PUT, PATCH, DELETE';
++const ALLOWED_HEADERS = 'Content-Type';
++
++/**
++ * CORS allow-list (docs/05 decision 45). The standard deployment serves the
++ * web app and the API on one origin, so browsers never ask for CORS and this
++ * does nothing. It exists for a split deployment: only origins listed in
++ * WEB_ORIGIN may call the API from a browser, with cookies.
++ *
++ * Requests from other origins get no CORS headers, so the browser refuses to
++ * hand them the response. Session cookies are SameSite=Strict as well.
++ */
++export function corsAllowList(origins: readonly string[]): RequestHandler {
++  const allowed = new Set(origins);
++  return (req, res, next) => {
++    const origin = req.headers.origin;
++    if (!origin || !allowed.has(origin)) {
++      next();
++      return;
++    }
++    res.vary('Origin');
++    res.setHeader('Access-Control-Allow-Origin', origin);
++    res.setHeader('Access-Control-Allow-Credentials', 'true');
++    if (req.method === 'OPTIONS') {
++      res.setHeader('Access-Control-Allow-Methods', ALLOWED_METHODS);
++      res.setHeader('Access-Control-Allow-Headers', ALLOWED_HEADERS);
++      res.setHeader('Access-Control-Max-Age', '600');
++      res.status(204).end();
++      return;
++    }
++    next();
++  };
++}
+diff --git a/apps/api/src/lib/hardening.test.ts b/apps/api/src/lib/hardening.test.ts
+new file mode 100644
+index 0000000..d07c089
+--- /dev/null
++++ b/apps/api/src/lib/hardening.test.ts
+@@ -0,0 +1,249 @@
++/**
++ * Phase 7 hardening (docs/04 Phase 7): security headers, CORS allow-list,
++ * origin lock, public rate limits, spam check, input handling and request logs.
++ */
++import { CONSENT_TEXT_VERSION } from '@marafiq/shared';
++import request from 'supertest';
++import { afterEach, describe, expect, it } from 'vitest';
++import { MemoryEmail } from '../adapters/email/email.js';
++import { MemoryStorage } from '../adapters/storage/storage.js';
++import { createApp } from '../app.js';
++import type { AppConfig } from '../config/app-config.js';
++import { LeadModel } from '../modules/leads/lead.models.js';
++import { makeApp, testConfig } from '../test/helpers.js';
++import { captureLogs } from './logger.js';
++import { ORIGIN_SECRET_HEADER } from './origin-lock.js';
++import type { PublicRateLimits } from './public-limits.js';
++
++const PUBLIC = '/api/v1/public';
++const SITE = 'https://site.test';
++
++function inquiry(overrides: Record<string, unknown> = {}) {
++  return {
++    source: 'visa',
++    traveler: { name: 'Aisha Khan', phone: '0300 1234567', language: 'en' },
++    notes: '',
++    consent: { accepted: true, textVersion: CONSENT_TEXT_VERSION },
++    ...overrides,
++  };
++}
++
++function appWith(overrides: Partial<AppConfig>) {
++  const email = new MemoryEmail();
++  const app = createApp({
++    config: testConfig(overrides),
++    deps: { storage: new MemoryStorage(), inlineJobs: true, email },
++  });
++  return { app, email };
++}
++
++const tightLimits: PublicRateLimits = {
++  general: { max: 3, windowMs: 60_000 },
++  inquiries: { max: 1, windowMs: 3_600_000 },
++  quoteMisses: { max: 2, windowMs: 900_000 },
++};
++
++describe('security headers', () => {
++  it('are set on public, admin and error responses', async () => {
++    const { app } = makeApp();
++    for (const path of ['/api/v1/health', `${PUBLIC}/config`, '/api/v1/admin/users', '/nope']) {
++      const res = await request(app).get(path);
++      expect(res.headers['x-content-type-options'], path).toBe('nosniff');
++      expect(res.headers['x-frame-options'], path).toBe('SAMEORIGIN');
++      expect(res.headers['strict-transport-security'], path).toMatch(/max-age=\d+/);
++      expect(res.headers['referrer-policy'], path).toBe('no-referrer');
++      expect(res.headers['cross-origin-resource-policy'], path).toBe('same-site');
++      expect(res.headers['x-powered-by'], path).toBeUndefined();
++      expect(res.headers['x-request-id'], path).toMatch(/^[0-9a-f-]{36}$/);
++    }
++  });
++});
++
++describe('CORS allow-list', () => {
++  it('grants listed origins only, with credentials', async () => {
++    const { app } = makeApp({ webOrigins: [SITE] });
++    const allowed = await request(app).get(`${PUBLIC}/config`).set('Origin', SITE);
++    expect(allowed.headers['access-control-allow-origin']).toBe(SITE);
++    expect(allowed.headers['access-control-allow-credentials']).toBe('true');
++    expect(allowed.headers.vary).toMatch(/Origin/);
++
++    const other = await request(app).get(`${PUBLIC}/config`).set('Origin', 'https://evil.test');
++    expect(other.headers['access-control-allow-origin']).toBeUndefined();
++  });
++
++  it('answers preflight requests for listed origins only', async () => {
++    const { app } = makeApp({ webOrigins: [SITE] });
++    const ok = await request(app)
++      .options(`${PUBLIC}/inquiries`)
++      .set('Origin', SITE)
++      .set('Access-Control-Request-Method', 'POST');
++    expect(ok.status).toBe(204);
++    expect(ok.headers['access-control-allow-methods']).toContain('POST');
++    expect(ok.headers['access-control-allow-headers']).toBe('Content-Type');
++
++    const refused = await request(app)
++      .options(`${PUBLIC}/inquiries`)
++      .set('Origin', 'https://evil.test')
++      .set('Access-Control-Request-Method', 'POST');
++    expect(refused.headers['access-control-allow-origin']).toBeUndefined();
++  });
++
++  it('does nothing when no origins are configured (same-origin deployment)', async () => {
++    const { app } = makeApp();
++    const res = await request(app).get(`${PUBLIC}/config`).set('Origin', SITE);
++    expect(res.status).toBe(200);
++    expect(res.headers['access-control-allow-origin']).toBeUndefined();
++  });
++});
++
++describe('origin lock (ORIGIN_PROXY_SECRET)', () => {
++  const secret = 's'.repeat(40);
++
++  it('refuses requests that did not come through the site proxy', async () => {
++    const { app } = makeApp({ originProxySecret: secret });
++    expect((await request(app).get(`${PUBLIC}/config`)).status).toBe(403);
++    const wrong = await request(app).get(`${PUBLIC}/config`).set(ORIGIN_SECRET_HEADER, 'x');
++    expect(wrong.status).toBe(403);
++    expect(wrong.body.error.code).toBe('forbidden');
++    const right = await request(app).get(`${PUBLIC}/config`).set(ORIGIN_SECRET_HEADER, secret);
++    expect(right.status).toBe(200);
++  });
++
++  it('keeps the health check open for the host', async () => {
++    const { app } = makeApp({ originProxySecret: secret });
++    expect((await request(app).get('/api/v1/health')).status).toBe(200);
++  });
++});
++
++describe('public rate limits', () => {
++  it('limits all public requests per client IP and says when to retry', async () => {
++    const { app } = makeApp({ publicRateLimits: tightLimits });
++    const get = (ip: string) => request(app).get(`${PUBLIC}/config`).set('X-Forwarded-For', ip);
++    for (let i = 0; i < 3; i += 1) expect((await get('198.51.100.1')).status).toBe(200);
++    const limited = await get('198.51.100.1');
++    expect(limited.status).toBe(429);
++    expect(limited.body.error.code).toBe('rate_limited');
++    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
++    // Another visitor is not affected.
++    expect((await get('198.51.100.2')).status).toBe(200);
++  });
++
++  it('counts accepted inquiries only, so fixing a typo does not use up the limit', async () => {
++    const { app } = makeApp({ publicRateLimits: tightLimits });
++    const send = (body: object) =>
++      request(app).post(`${PUBLIC}/inquiries`).set('X-Forwarded-For', '198.51.100.3').send(body);
++    const typo = await send(inquiry({ traveler: { name: 'A', phone: '12', language: 'en' } }));
++    expect(typo.status).toBe(400);
++    expect((await send(inquiry())).status).toBe(201);
++    const second = await send(inquiry({ notes: 'another trip' }));
++    expect(second.status).toBe(429);
++    expect(await LeadModel.countDocuments()).toBe(1);
++  });
++
++  it('slows down anyone guessing quote links', async () => {
++    const { app } = makeApp({
++      publicRateLimits: { ...tightLimits, general: { max: 100, windowMs: 60_000 } },
++    });
++    const guess = () =>
++      request(app)
++        .get(`${PUBLIC}/quotes/${'A'.repeat(43)}`)
++        .set('X-Forwarded-For', '198.51.100.4');
++    expect((await guess()).status).toBe(404);
++    expect((await guess()).status).toBe(404);
++    const limited = await guess();
++    expect(limited.status).toBe(429);
++    expect(limited.headers['cache-control']).toBeUndefined();
++  });
++});
++
++describe('inquiry spam check', () => {
++  it('ignores a filled honeypot: same answer, nothing stored, no email', async () => {
++    const { app, email } = appWith({ staffNotifyEmail: 'staff@agency.test' });
++    const res = await request(app)
++      .post(`${PUBLIC}/inquiries`)
++      .send(
++        inquiry({
++          website: 'http://spam.example',
++          traveler: {
++            name: 'Bot',
++            phone: '0300 1234567',
++            email: 'bot@example.com',
++            language: 'en',
++          },
++        }),
++      );
++    expect(res.status).toBe(201);
++    expect(res.body.reference).toMatch(/^MSF-\d{4}-\d{6}$/);
++    expect(res.body.duplicate).toBe(false);
++    expect(await LeadModel.countDocuments()).toBe(0);
++    expect(email.sent).toHaveLength(0);
++  });
++
++  it('ignores notes stuffed with links', async () => {
++    const { app } = appWith({});
++    const notes = 'cheap http://a.example http://b.example www.c.example';
++    const res = await request(app).post(`${PUBLIC}/inquiries`).send(inquiry({ notes }));
++    expect(res.status).toBe(201);
++    expect(await LeadModel.countDocuments()).toBe(0);
++  });
++
++  it('accepts a real inquiry with an empty honeypot and a link or two', async () => {
++    const { app } = appWith({});
++    const notes = 'Hotel like https://hotel.example please';
++    const res = await request(app)
++      .post(`${PUBLIC}/inquiries`)
++      .send(inquiry({ notes, website: '' }));
++    expect(res.status).toBe(201);
++    expect(await LeadModel.countDocuments()).toBe(1);
++  });
++});
++
++describe('input handling', () => {
++  it('rejects query operators where a value is expected', async () => {
++    const { app } = makeApp();
++    const res = await request(app)
++      .post(`${PUBLIC}/inquiries`)
++      .send(inquiry({ traveler: { name: 'A', phone: { $gt: '' }, language: 'en' } }));
++    expect(res.status).toBe(400);
++    expect(res.body.error.code).toBe('validation_error');
++    expect(await LeadModel.countDocuments()).toBe(0);
++  });
++
++  it('refuses request bodies over 100 KB', async () => {
++    const { app } = makeApp();
++    const res = await request(app)
++      .post(`${PUBLIC}/inquiries`)
++      .send(inquiry({ notes: 'x'.repeat(120_000) }));
++    expect(res.status).toBe(413);
++    expect(res.body.error.code).toBe('payload_too_large');
++  });
++});
++
++describe('request logs', () => {
++  let restore: (() => void) | undefined;
++  afterEach(() => restore?.());
++
++  it('log the route pattern, never the quote token or the client IP', async () => {
++    const lines: string[] = [];
++    restore = captureLogs((_level, line) => lines.push(line));
++    const { app } = makeApp();
++    const token = 'B'.repeat(43);
++    await request(app).get(`${PUBLIC}/quotes/${token}`).set('X-Forwarded-For', '198.51.100.9');
++    restore();
++    restore = undefined;
++    const line = lines.find((l) => l.includes('INFO request'));
++    expect(line).toContain('/api/v1/public/quotes/:token');
++    expect(line).toContain('status=404');
++    expect(lines.join('\n')).not.toContain(token);
++    expect(lines.join('\n')).not.toContain('198.51.100.9');
++  });
++
++  it('log unmatched paths without the path itself', async () => {
++    const lines: string[] = [];
++    restore = captureLogs((_level, line) => lines.push(line));
++    const { app } = makeApp();
++    await request(app).get('/api/v1/public/secret-looking-path');
++    expect(lines.join('\n')).toContain('route=unmatched');
++    expect(lines.join('\n')).not.toContain('secret-looking-path');
++  });
++});
+diff --git a/apps/api/src/lib/lib.test.ts b/apps/api/src/lib/lib.test.ts
+index 3f08126..c552601 100644
+--- a/apps/api/src/lib/lib.test.ts
++++ b/apps/api/src/lib/lib.test.ts
+@@ -55,6 +55,16 @@ describe('FailureLimiter', () => {
+     expect(limiter.retryAfterSeconds('k')).toBe(0);
+   });
+ 
++  it('take() counts allowed attempts and refuses, without counting, at the limit', () => {
++    let now = 0;
++    const limiter = new FailureLimiter({ maxFailures: 2, windowMs: 1000 }, () => now);
++    expect(limiter.take('k')).toBe(0);
++    expect(limiter.take('k')).toBe(0);
++    expect(limiter.take('k')).toBe(1);
++    now = 1001;
++    expect(limiter.take('k')).toBe(0);
++  });
++
+   it('reset clears a key', () => {
+     const limiter = new FailureLimiter({ maxFailures: 1, windowMs: 1000 });
+     limiter.recordFailure('k');
+@@ -143,4 +153,44 @@ describe('loadEnv', () => {
+   it('rejects a malformed PUBLIC_SITE_URL in development too', () => {
+     expect(() => loadEnv({ ...valid, PUBLIC_SITE_URL: 'example.com' })).toThrow(/PUBLIC_SITE_URL/);
+   });
++
++  it('validates WEB_ORIGIN as bare origins, https in production', () => {
++    expect(configFromEnv(loadEnv(valid)).webOrigins).toEqual([]);
++    const two = loadEnv({ ...valid, WEB_ORIGIN: 'http://localhost:5175, https://example.com' });
++    expect(configFromEnv(two).webOrigins).toEqual(['http://localhost:5175', 'https://example.com']);
++    expect(() => loadEnv({ ...valid, WEB_ORIGIN: 'https://example.com/' })).toThrow(
++      /WEB_ORIGIN: "https:\/\/example.com\/" must be an origin only/,
++    );
++    expect(() => loadEnv({ ...valid, WEB_ORIGIN: 'nope' })).toThrow(/WEB_ORIGIN/);
++    const production = { ...valid, NODE_ENV: 'production', PUBLIC_SITE_URL: 'https://example.com' };
++    expect(() => loadEnv({ ...production, WEB_ORIGIN: 'http://example.com' })).toThrow(
++      /WEB_ORIGIN: must use https in production/,
++    );
++  });
++
++  it('sets proxy trust, rate limits and the origin lock from the environment', () => {
++    const dev = configFromEnv(loadEnv(valid));
++    expect(dev.trustProxy).toBe(false);
++    expect(dev.publicRateLimits?.general).toEqual({ max: 60, windowMs: 60_000 });
++    expect(dev.publicRateLimits?.inquiries).toEqual({ max: 5, windowMs: 3_600_000 });
++    expect(dev.originProxySecret).toBeUndefined();
++
++    const production = { ...valid, NODE_ENV: 'production', PUBLIC_SITE_URL: 'https://example.com' };
++    expect(configFromEnv(loadEnv(production)).trustProxy).toBe(1);
++    expect(configFromEnv(loadEnv({ ...production, TRUST_PROXY_HOPS: '2' })).trustProxy).toBe(2);
++    expect(() => loadEnv({ ...production, TRUST_PROXY_HOPS: '9' })).toThrow(/TRUST_PROXY_HOPS/);
++
++    expect(() => loadEnv({ ...valid, ORIGIN_PROXY_SECRET: 'short' })).toThrow(
++      /ORIGIN_PROXY_SECRET/,
++    );
++    const locked = loadEnv({ ...valid, ORIGIN_PROXY_SECRET: 'x'.repeat(40) });
++    expect(configFromEnv(locked).originProxySecret).toBe('x'.repeat(40));
++  });
++
++  it('accepts an optional SENTRY_DSN URL', () => {
++    expect(loadEnv({ ...valid, SENTRY_DSN: '' }).SENTRY_DSN).toBeUndefined();
++    expect(() => loadEnv({ ...valid, SENTRY_DSN: 'not a url' })).toThrow(/SENTRY_DSN/);
++    const dsn = 'https://key@o1.ingest.sentry.io/1';
++    expect(loadEnv({ ...valid, SENTRY_DSN: dsn }).SENTRY_DSN).toBe(dsn);
++  });
+ });
+diff --git a/apps/api/src/lib/logger.ts b/apps/api/src/lib/logger.ts
+new file mode 100644
+index 0000000..20dbb4f
+--- /dev/null
++++ b/apps/api/src/lib/logger.ts
+@@ -0,0 +1,73 @@
++/**
++ * Structured logs (docs/01 section 9). One line per event: JSON in
++ * production so a log service can search it, readable text in development.
++ *
++ * Never pass personal data (names, phones, emails, IPs), tokens, request
++ * bodies, URLs that may carry a quote token, or raw error messages from the
++ * database driver. Use ids, codes, counts and error names.
++ */
++
++type Level = 'info' | 'warn' | 'error';
++export type LogFields = Record<string, string | number | boolean | null | undefined>;
++
++interface LoggerOptions {
++  /** JSON lines (production) or `level message key=value` text (development). */
++  json: boolean;
++  /** Tests stay quiet unless a test turns logging on. */
++  silent: boolean;
++}
++
++let options: LoggerOptions = {
++  json: process.env.NODE_ENV === 'production',
++  silent: process.env.NODE_ENV === 'test',
++};
++
++/** Writes one line. Replaced in tests to capture output. */
++let write = (level: Level, line: string): void => {
++  (level === 'info' ? process.stdout : process.stderr).write(`${line}\n`);
++};
++
++export function configureLogger(next: Partial<LoggerOptions>): void {
++  options = { ...options, ...next };
++}
++
++/** For tests: capture lines instead of printing them. Returns a restore function. */
++export function captureLogs(sink: (level: Level, line: string) => void): () => void {
++  const previous = { write, options };
++  write = sink;
++  options = { ...options, silent: false };
++  return () => {
++    write = previous.write;
++    options = previous.options;
++  };
++}
++
++function emit(level: Level, message: string, fields: LogFields = {}): void {
++  if (options.silent) return;
++  const defined = Object.entries(fields).filter(([, value]) => value !== undefined);
++  if (options.json) {
++    write(
++      level,
++      JSON.stringify({
++        time: new Date().toISOString(),
++        level,
++        msg: message,
++        ...Object.fromEntries(defined),
++      }),
++    );
++    return;
++  }
++  const extra = defined.map(([key, value]) => `${key}=${String(value)}`).join(' ');
++  write(level, `${level.toUpperCase()} ${message}${extra ? ` ${extra}` : ''}`);
++}
++
++export const log = {
++  info: (message: string, fields?: LogFields) => emit('info', message, fields),
++  warn: (message: string, fields?: LogFields) => emit('warn', message, fields),
++  error: (message: string, fields?: LogFields) => emit('error', message, fields),
++};
++
++/** The error's class name only; messages can carry values from the request. */
++export function errorName(error: unknown): string {
++  return error instanceof Error ? error.name : 'unknown';
++}
+diff --git a/apps/api/src/lib/monitoring.test.ts b/apps/api/src/lib/monitoring.test.ts
+new file mode 100644
+index 0000000..f94ed91
+--- /dev/null
++++ b/apps/api/src/lib/monitoring.test.ts
+@@ -0,0 +1,68 @@
++import type { ErrorEvent } from '@sentry/node';
++import { describe, expect, it } from 'vitest';
++import { configureLogger, captureLogs, errorName, log } from './logger.js';
++import { initMonitoring, scrubEvent } from './monitoring.js';
++
++describe('Sentry event scrubbing', () => {
++  it('removes request, user, breadcrumbs and messages; keeps the error class and stack', () => {
++    const event = {
++      message: 'Phone 03001234567 already exists',
++      request: { url: 'https://site.test/api/v1/public/quotes/SECRET', cookies: { a: 'b' } },
++      user: { ip_address: '198.51.100.1' },
++      breadcrumbs: [{ message: 'GET /quotes/SECRET' }],
++      extra: { body: { phone: '03001234567' } },
++      contexts: { trace: {} },
++      tags: { route: '/api/v1/public/quotes/:token' },
++      exception: {
++        values: [
++          {
++            type: 'MongoServerError',
++            value: 'E11000 duplicate key { phone: "03001234567" }',
++            stacktrace: { frames: [{ function: 'createInquiry' }] },
++          },
++        ],
++      },
++    } as unknown as ErrorEvent;
++
++    const scrubbed = scrubEvent(event);
++    const text = JSON.stringify(scrubbed);
++    expect(text).not.toContain('03001234567');
++    expect(text).not.toContain('SECRET');
++    expect(text).not.toContain('198.51.100.1');
++    expect(scrubbed.exception?.values?.[0]?.type).toBe('MongoServerError');
++    expect(scrubbed.exception?.values?.[0]?.stacktrace?.frames?.[0]?.function).toBe(
++      'createInquiry',
++    );
++    expect(scrubbed.tags).toEqual({ route: '/api/v1/public/quotes/:token' });
++  });
++
++  it('stays off without a DSN', () => {
++    expect(initMonitoring({ environment: 'test' })).toBe(false);
++  });
++});
++
++describe('logger', () => {
++  it('writes one JSON object per line in production format', () => {
++    const lines: string[] = [];
++    const restore = captureLogs((_level, line) => lines.push(line));
++    configureLogger({ json: true });
++    try {
++      log.warn('index problem', {
++        problem: 'Lead: MongoServerError',
++        count: 2,
++        skipped: undefined,
++      });
++    } finally {
++      restore();
++    }
++    const entry = JSON.parse(lines[0] as string) as Record<string, unknown>;
++    expect(entry).toMatchObject({ level: 'warn', msg: 'index problem', count: 2 });
++    expect(entry).not.toHaveProperty('skipped');
++    expect(typeof entry.time).toBe('string');
++  });
++
++  it('reports error class names, not messages', () => {
++    expect(errorName(new TypeError('secret value'))).toBe('TypeError');
++    expect(errorName('a string')).toBe('unknown');
++  });
++});
+diff --git a/apps/api/src/lib/monitoring.ts b/apps/api/src/lib/monitoring.ts
+new file mode 100644
+index 0000000..fb1c2ac
+--- /dev/null
++++ b/apps/api/src/lib/monitoring.ts
+@@ -0,0 +1,71 @@
++import * as Sentry from '@sentry/node';
++import type { ErrorEvent } from '@sentry/node';
++
++/**
++ * Error reporting with Sentry (docs/01 section 9). Off unless SENTRY_DSN is
++ * set. No automatic request capture: only errors the API reports itself, plus
++ * crashes. Every event is scrubbed before it leaves the server: no request,
++ * no user, no breadcrumbs, and no error messages (a message can quote a value
++ * from the request). What remains is the error class, the stack and the tags.
++ */
++let enabled = false;
++
++export interface MonitoringOptions {
++  dsn?: string;
++  environment: string;
++  release?: string;
++}
++
++export function initMonitoring(options: MonitoringOptions): boolean {
++  if (!options.dsn) return false;
++  Sentry.init({
++    dsn: options.dsn,
++    environment: options.environment,
++    release: options.release,
++    // Collect nothing about the request or the user; beforeSend scrubs again.
++    dataCollection: {
++      userInfo: false,
++      cookies: false,
++      httpHeaders: false,
++      httpBodies: [],
++      urlQueryParams: false,
++    },
++    defaultIntegrations: false,
++    integrations: [
++      Sentry.onUncaughtExceptionIntegration(),
++      Sentry.onUnhandledRejectionIntegration(),
++    ],
++    tracesSampleRate: 0,
++    beforeBreadcrumb: () => null,
++    beforeSend: scrubEvent,
++  });
++  enabled = true;
++  return true;
++}
++
++/** Removes everything that could hold personal data or a quote token. */
++export function scrubEvent(event: ErrorEvent): ErrorEvent {
++  delete event.request;
++  delete event.user;
++  delete event.breadcrumbs;
++  delete event.extra;
++  delete event.contexts;
++  if (event.message) event.message = '[redacted]';
++  for (const value of event.exception?.values ?? []) {
++    if (value.value) value.value = '[redacted]';
++  }
++  return event;
++}
++
++/** Reports an unexpected error. Tags must be ids or route patterns only. */
++export function reportError(error: unknown, tags: Record<string, string> = {}): void {
++  if (!enabled) return;
++  Sentry.captureException(error, { tags });
++}
++
++/** Sends queued events before the process exits. */
++export async function closeMonitoring(): Promise<void> {
++  if (!enabled) return;
++  enabled = false;
++  await Sentry.close(2000);
++}
+diff --git a/apps/api/src/lib/origin-lock.ts b/apps/api/src/lib/origin-lock.ts
+new file mode 100644
+index 0000000..11bc2bb
+--- /dev/null
++++ b/apps/api/src/lib/origin-lock.ts
+@@ -0,0 +1,33 @@
++import { createHash, timingSafeEqual } from 'node:crypto';
++import type { RequestHandler } from 'express';
++import { HttpError } from './http-error.js';
++
++export const ORIGIN_SECRET_HEADER = 'x-origin-secret';
++
++const digest = (value: string) => createHash('sha256').update(value).digest();
++
++/**
++ * When ORIGIN_PROXY_SECRET is set, the API answers only requests that came
++ * through the site's own proxy (docs/DEPLOY.md), which adds this header. A
++ * request sent straight to the API host is refused, so nobody can skip the
++ * proxy and choose their own client IP for the rate limits.
++ *
++ * The health route stays open so the host's health check keeps working.
++ */
++export function requireOriginSecret(secret: string | undefined): RequestHandler {
++  if (!secret) return (_req, _res, next) => next();
++  const expected = digest(secret);
++  return (req, _res, next) => {
++    if (req.path === '/api/v1/health' || req.path.startsWith('/api/v1/health/')) {
++      next();
++      return;
++    }
++    const given = req.headers[ORIGIN_SECRET_HEADER];
++    // Compare fixed-length digests so the check takes the same time for any input.
++    if (typeof given === 'string' && timingSafeEqual(digest(given), expected)) {
++      next();
++      return;
++    }
++    next(new HttpError(403, 'forbidden', 'You do not have permission to do this'));
++  };
++}
+diff --git a/apps/api/src/lib/public-limits.ts b/apps/api/src/lib/public-limits.ts
+new file mode 100644
+index 0000000..ee708f7
+--- /dev/null
++++ b/apps/api/src/lib/public-limits.ts
+@@ -0,0 +1,75 @@
++import type { Request, RequestHandler } from 'express';
++import { rateLimited } from './http-error.js';
++import { FailureLimiter } from './rate-limiter.js';
++
++interface Window {
++  max: number;
++  windowMs: number;
++}
++
++/** Limits on the public API, per client IP (docs/02 section 4). */
++export interface PublicRateLimits {
++  /** Every request to /public. docs/02: 60 per minute. */
++  general: Window;
++  /** Inquiries accepted. docs/02: 5 per hour. */
++  inquiries: Window;
++  /** Quote links that were not found: slows down anyone guessing tokens. */
++  quoteMisses: Window;
++}
++
++export const DEFAULT_PUBLIC_RATE_LIMITS: PublicRateLimits = {
++  general: { max: 60, windowMs: 60 * 1000 },
++  inquiries: { max: 5, windowMs: 60 * 60 * 1000 },
++  quoteMisses: { max: 20, windowMs: 15 * 60 * 1000 },
++};
++
++export interface PublicLimitHandlers {
++  general: RequestHandler;
++  inquiry: RequestHandler;
++  quoteLink: RequestHandler;
++}
++
++const pass: RequestHandler = (_req, _res, next) => next();
++const clientKey = (req: Request) => req.ip ?? 'unknown';
++const limiterFor = (window: Window) =>
++  new FailureLimiter({ maxFailures: window.max, windowMs: window.windowMs });
++
++/**
++ * Builds the middleware. `null` turns the limits off (tests that send many
++ * requests); production always passes limits (config/app-config.ts).
++ *
++ * Counters are in memory, which is right for the single API process this
++ * project runs (docs/DEPLOY.md). A second process would need a shared store.
++ */
++export function makePublicLimits(limits: PublicRateLimits | null): PublicLimitHandlers {
++  if (!limits) return { general: pass, inquiry: pass, quoteLink: pass };
++  const general = limiterFor(limits.general);
++  const inquiries = limiterFor(limits.inquiries);
++  const quoteMisses = limiterFor(limits.quoteMisses);
++
++  /** Refuses when the key is over the limit; counts the request once it has answered. */
++  const countWhen =
++    (limiter: FailureLimiter, counts: (status: number) => boolean): RequestHandler =>
++    (req, res, next) => {
++      const key = clientKey(req);
++      const wait = limiter.retryAfterSeconds(key);
++      if (wait > 0) {
++        next(rateLimited(wait));
++        return;
++      }
++      res.on('finish', () => {
++        if (counts(res.statusCode)) limiter.recordFailure(key);
++      });
++      next();
++    };
++
++  return {
++    general: (req, _res, next) => {
++      const wait = general.take(clientKey(req));
++      next(wait > 0 ? rateLimited(wait) : undefined);
++    },
++    // Only accepted inquiries count, so a traveler fixing a typo is not locked out.
++    inquiry: countWhen(inquiries, (status) => status === 201),
++    quoteLink: countWhen(quoteMisses, (status) => status === 404),
++  };
++}
+diff --git a/apps/api/src/lib/rate-limiter.ts b/apps/api/src/lib/rate-limiter.ts
+index e676445..1c96c9b 100644
+--- a/apps/api/src/lib/rate-limiter.ts
++++ b/apps/api/src/lib/rate-limiter.ts
+@@ -25,6 +25,18 @@ export class FailureLimiter {
+     if (this.entries.size > 10_000) this.sweep();
+   }
+ 
++  /**
++   * Counts one attempt if the key is under its limit. Returns 0 when the
++   * attempt is allowed, otherwise the seconds until it may try again (and
++   * the refused attempt is not counted).
++   */
++  take(key: string): number {
++    const wait = this.retryAfterSeconds(key);
++    if (wait > 0) return wait;
++    this.recordFailure(key);
++    return 0;
++  }
++
+   reset(key: string): void {
+     this.entries.delete(key);
+   }
+diff --git a/apps/api/src/lib/request-log.ts b/apps/api/src/lib/request-log.ts
+new file mode 100644
+index 0000000..1004e68
+--- /dev/null
++++ b/apps/api/src/lib/request-log.ts
+@@ -0,0 +1,46 @@
++import { randomUUID } from 'node:crypto';
++import type { Request, RequestHandler } from 'express';
++import { log } from './logger.js';
++
++declare module 'express-serve-static-core' {
++  interface Request {
++    /** Random id for this request; also sent back as the X-Request-Id header. */
++    requestId?: string;
++    /** Where the matched router is mounted (Express resets baseUrl on the way out). */
++    routeBase?: string;
++  }
++}
++
++/**
++ * The route pattern, e.g. `/api/v1/public/quotes/:token`. Never the real URL:
++ * customer quote links carry their secret token in the path.
++ */
++export function routeLabel(req: Request): string {
++  const pattern = (req.route as { path?: unknown } | undefined)?.path;
++  return typeof pattern === 'string' ? `${req.routeBase ?? req.baseUrl}${pattern}` : 'unmatched';
++}
++
++/** Put in front of a mounted router so its prefix is still known when the request is logged. */
++export const rememberBase: RequestHandler = (req, _res, next) => {
++  req.routeBase = req.baseUrl;
++  next();
++};
++
++/** One log line per request: id, method, route pattern, status and duration. */
++export const requestLog: RequestHandler = (req, res, next) => {
++  const requestId = randomUUID();
++  req.requestId = requestId;
++  res.setHeader('X-Request-Id', requestId);
++  const started = process.hrtime.bigint();
++
++  res.on('finish', () => {
++    const route = routeLabel(req);
++    // Uptime checks hit the health route every few seconds; log only failures.
++    if (route.startsWith('/api/v1/health') && res.statusCode < 400) return;
++    const ms = Number((process.hrtime.bigint() - started) / 1_000_000n);
++    const fields = { requestId, method: req.method, route, status: res.statusCode, ms };
++    if (res.statusCode >= 500) log.error('request', fields);
++    else log.info('request', fields);
++  });
++  next();
++};
+diff --git a/apps/api/src/modules/document-intelligence/document-processing.worker.ts b/apps/api/src/modules/document-intelligence/document-processing.worker.ts
+index acdf55f..18f34c3 100644
+--- a/apps/api/src/modules/document-intelligence/document-processing.worker.ts
++++ b/apps/api/src/modules/document-intelligence/document-processing.worker.ts
+@@ -14,6 +14,7 @@ import {
+ import type { DocumentParserLimits } from './document-parser-limits.js';
+ import { persistDocumentEvidence } from './document-evidence.service.js';
+ import { parseSupplierDocument } from './document-parsers.js';
++import { errorName, log } from '../../lib/logger.js';
+ 
+ const LEASE_DURATION_MS = 120_000;
+ const HEARTBEAT_INTERVAL_MS = 20_000;
+@@ -142,18 +143,12 @@ export function startDocumentProcessingWorker(
+             await processOne(job, options, scanner, timing);
+           } catch (error) {
+             if (error instanceof Error && error.name === 'JobLeaseLostError') continue;
+-            console.error(
+-              'Document processing attempt failed:',
+-              error instanceof Error ? error.name : 'unknown',
+-            );
++            log.error('Document processing attempt failed', { error: errorName(error) });
+           }
+           continue;
+         }
+       } catch (error) {
+-        console.error(
+-          'Document processing worker iteration failed:',
+-          error instanceof Error ? error.name : 'unknown',
+-        );
++        log.error('Document processing worker iteration failed', { error: errorName(error) });
+       }
+       if (!stopping) await wait();
+     }
+diff --git a/apps/api/src/modules/leads/emails.ts b/apps/api/src/modules/leads/emails.ts
+index e00b922..30e78b4 100644
+--- a/apps/api/src/modules/leads/emails.ts
++++ b/apps/api/src/modules/leads/emails.ts
+@@ -5,6 +5,8 @@
+  */
+ import type { Language } from '@marafiq/shared';
+ import type { EmailAdapter, EmailMessage } from '../../adapters/email/email.js';
++import { errorName, log } from '../../lib/logger.js';
++import { reportError } from '../../lib/monitoring.js';
+ 
+ const KARACHI = { timeZone: 'Asia/Karachi', dateStyle: 'medium', timeStyle: 'short' } as const;
+ 
+@@ -120,12 +122,9 @@ export async function sendQuietly(email: EmailAdapter, message: EmailMessage): P
+     await email.send(message);
+     return true;
+   } catch (error) {
+-    if (process.env.NODE_ENV !== 'test') {
+-      console.error(
+-        `Email ${message.kind} failed:`,
+-        error instanceof Error ? error.message : 'unknown',
+-      );
+-    }
++    // Kind and error class only: a provider's message can quote the address.
++    log.error('email failed', { kind: message.kind, error: errorName(error) });
++    reportError(error, { area: 'email', kind: message.kind });
+     return false;
+   }
+ }
+diff --git a/apps/api/src/modules/leads/leads.service.ts b/apps/api/src/modules/leads/leads.service.ts
+index e130b9b..4bd1e6a 100644
+--- a/apps/api/src/modules/leads/leads.service.ts
++++ b/apps/api/src/modules/leads/leads.service.ts
+@@ -3,7 +3,7 @@
+  * new -> contacted -> quote_in_progress -> quote_sent -> accepted | declined | lost.
+  * There is no "confirmed" or "booked" status in v1 (owner's decision).
+  */
+-import { createHash } from 'node:crypto';
++import { createHash, randomInt } from 'node:crypto';
+ import {
+   LEAD_TRANSITIONS,
+   StatusTransitionError,
+@@ -27,6 +27,7 @@ import mongoose, { type Types } from 'mongoose';
+ import type { EmailAdapter } from '../../adapters/email/email.js';
+ import type { AppConfig } from '../../config/app-config.js';
+ import { HttpError, notFound } from '../../lib/http-error.js';
++import { log } from '../../lib/logger.js';
+ import { inTransaction } from '../../lib/transaction.js';
+ import { recordAudit, type Actor } from '../audit/audit.service.js';
+ import { canonicalJson } from '../pricing/engine.js';
+@@ -162,6 +163,26 @@ function adminLeadLink(config: LeadsDeps['config'], leadId: string): string {
+ }
+ 
+ /** POST /public/inquiries (docs/01 section 5, steps 1-2). */
++const URL_PATTERN = /https?:\/\/|www\./gi;
++const MAX_LINKS_IN_NOTES = 2;
++
++/**
++ * Captcha-free spam check (docs/01 section 9): the honeypot is filled, or the
++ * notes carry more links than a traveler would paste. Returns the reason.
++ */
++export function spamReason(body: InquiryData): 'honeypot' | 'links' | null {
++  if (body.website && body.website.trim() !== '') return 'honeypot';
++  if ((body.notes.match(URL_PATTERN) ?? []).length > MAX_LINKS_IN_NOTES) return 'links';
++  return null;
++}
++
++/** Looks like a real reference, so a bot cannot tell it was ignored. Never stored. */
++function decoyReference(now: Date): string {
++  const year = todayInPakistan(now).slice(0, 4);
++  const number = String(randomInt(1, 1_000_000)).padStart(6, '0');
++  return `MSF-${year}-${number}`;
++}
++
+ export async function createInquiry(
+   body: InquiryData,
+   request: { ip?: string },
+@@ -171,6 +192,13 @@ export async function createInquiry(
+   const settings = await getSettings();
+   const responseTimeText = settings.responseTimeText;
+ 
++  // Spam gets the same answer as a real inquiry, but nothing is stored or sent.
++  const spam = spamReason(body);
++  if (spam) {
++    log.info('inquiry ignored', { reason: spam });
++    return { reference: decoyReference(now), duplicate: false, responseTimeText };
++  }
++
+   // Price the trip again on the server; the browser's numbers are never trusted.
+   let calculation: CalculationResult | null = null;
+   if (body.inputs) {
+diff --git a/apps/api/src/modules/public/public.routes.ts b/apps/api/src/modules/public/public.routes.ts
+index c096076..5b722af 100644
+--- a/apps/api/src/modules/public/public.routes.ts
++++ b/apps/api/src/modules/public/public.routes.ts
+@@ -4,6 +4,7 @@ import {
+   PublicQuoteQuerySchema,
+ } from '@marafiq/shared';
+ import { Router, type Request, type Response } from 'express';
++import { makePublicLimits, type PublicRateLimits } from '../../lib/public-limits.js';
+ import { parseOrThrow } from '../../lib/validate.js';
+ import { createInquiry, type LeadsDeps } from '../leads/leads.service.js';
+ import { acceptPublicQuote, askAboutPublicQuote, getPublicQuote } from '../leads/quotes.service.js';
+@@ -13,28 +14,30 @@ const following = (req: Request) =>
+   parseOrThrow(PublicQuoteQuerySchema, req.query).follow === 'latest';
+ const token = (req: Request) => String(req.params.token);
+ 
+-/** Open to anyone. Public routes are rate limited in Phase 7. */
+-export function createPublicRouter(deps: LeadsDeps): Router {
++/** Open to anyone, so every route is rate limited per client IP (lib/public-limits.ts). */
++export function createPublicRouter(deps: LeadsDeps, rateLimits: PublicRateLimits | null): Router {
++  const limits = makePublicLimits(rateLimits);
+   const router = Router();
++  router.use(limits.general);
+   router.get('/config', getConfig);
+   router.get('/hotels', getHotels);
+   router.post('/calculate', postCalculate);
+ 
+-  router.post('/inquiries', async (req: Request, res: Response) => {
++  router.post('/inquiries', limits.inquiry, async (req: Request, res: Response) => {
+     const body = parseOrThrow(InquiryBodySchema, req.body);
+     res.status(201).json(await createInquiry(body, { ip: req.ip }, deps));
+   });
+ 
+   // Customer quote links. The token is the only key; see quotes.service.ts.
+-  router.get('/quotes/:token', async (req: Request, res: Response) => {
++  router.get('/quotes/:token', limits.quoteLink, async (req: Request, res: Response) => {
+     res.set('Cache-Control', 'no-store');
+     res.json(await getPublicQuote(token(req), following(req)));
+   });
+-  router.post('/quotes/:token/accept', async (req: Request, res: Response) => {
++  router.post('/quotes/:token/accept', limits.quoteLink, async (req: Request, res: Response) => {
+     res.set('Cache-Control', 'no-store');
+     res.json(await acceptPublicQuote(token(req), following(req), { ip: req.ip }, deps));
+   });
+-  router.post('/quotes/:token/message', async (req: Request, res: Response) => {
++  router.post('/quotes/:token/message', limits.quoteLink, async (req: Request, res: Response) => {
+     const { body } = parseOrThrow(PublicQuoteMessageBodySchema, req.body);
+     await askAboutPublicQuote(token(req), following(req), body, { ip: req.ip }, deps);
+     res.status(201).json({ ok: true });
+diff --git a/apps/api/src/scripts/backup-lib.test.ts b/apps/api/src/scripts/backup-lib.test.ts
+new file mode 100644
+index 0000000..d1b987c
+--- /dev/null
++++ b/apps/api/src/scripts/backup-lib.test.ts
+@@ -0,0 +1,140 @@
++import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { afterEach, describe, expect, it } from 'vitest';
++import {
++  backupKey,
++  backupsToDelete,
++  databaseFromUri,
++  hostsFromUri,
++  loadBackupEnv,
++  LocalBackupStore,
++  parseToolVersion,
++  redactUri,
++  sha256File,
++  supportsConfigFile,
++} from './backup-lib.js';
++
++const DAY = 24 * 60 * 60 * 1000;
++
++describe('backup naming and connection strings', () => {
++  it('names backups by UTC time so they sort in order', () => {
++    expect(backupKey(new Date('2026-11-17T02:15:00.123Z'))).toBe(
++      'mongodb/marafiq-2026-11-17T02-15-00Z.archive.gz',
++    );
++  });
++
++  it('reads the database name, hosts and a safe form of the URI', () => {
++    expect(
++      databaseFromUri('mongodb+srv://u:p@cluster0.x.mongodb.net/marafiq?retryWrites=true'),
++    ).toBe('marafiq');
++    expect(databaseFromUri('mongodb://h1:27017,h2:27017/live?replicaSet=rs0')).toBe('live');
++    expect(
++      databaseFromUri('mongodb+srv://u:p@cluster0.x.mongodb.net/?retryWrites=true'),
++    ).toBeUndefined();
++    expect(databaseFromUri('mongodb://localhost')).toBeUndefined();
++    expect(hostsFromUri('mongodb+srv://a:b@Cluster0.x.mongodb.net/one')).toBe(
++      'cluster0.x.mongodb.net',
++    );
++    expect(hostsFromUri('mongodb+srv://c:d@cluster0.x.mongodb.net/two')).toBe(
++      'cluster0.x.mongodb.net',
++    );
++    expect(redactUri('mongodb+srv://user:s3cret@host/db')).toBe('mongodb+srv://user:***@host/db');
++    expect(redactUri('mongodb://host/db')).toBe('mongodb://host/db');
++  });
++});
++
++describe('retention', () => {
++  const now = new Date('2026-11-30T00:00:00Z');
++  const daily = (count: number) =>
++    Array.from({ length: count }, (_, i) => ({
++      key: `mongodb/b${i}`,
++      modified: new Date(now.getTime() - i * DAY),
++      bytes: 10,
++    }));
++
++  it('deletes backups older than the retention period', () => {
++    expect(backupsToDelete(daily(40), now, 30, 7)).toEqual(
++      Array.from({ length: 9 }, (_, i) => `mongodb/b${i + 31}`),
++    );
++  });
++
++  it('always keeps the newest few, even when they are all old', () => {
++    const old = daily(10).map((b) => ({
++      ...b,
++      modified: new Date(b.modified.getTime() - 90 * DAY),
++    }));
++    const deleted = backupsToDelete(old, now, 30, 7);
++    expect(deleted).toEqual(['mongodb/b7', 'mongodb/b8', 'mongodb/b9']);
++  });
++});
++
++describe('MongoDB tool versions', () => {
++  it('uses a config file (password out of the process list) on Database Tools 100.3+', () => {
++    expect(parseToolVersion('mongodump version: 100.9.4\ngit version: abc')).toEqual([100, 9, 4]);
++    expect(parseToolVersion('mongodump version: r4.3.2')).toEqual([4, 3, 2]);
++    expect(parseToolVersion('nonsense')).toBeNull();
++    expect(supportsConfigFile([100, 9, 4])).toBe(true);
++    expect(supportsConfigFile([100, 3, 0])).toBe(true);
++    expect(supportsConfigFile([100, 2, 9])).toBe(false);
++    expect(supportsConfigFile([4, 3, 2])).toBe(false);
++    expect(supportsConfigFile(null)).toBe(false);
++  });
++});
++
++describe('backup environment', () => {
++  const base = { MONGODB_URI: 'mongodb://localhost/marafiq' };
++  const r2 = {
++    R2_ENDPOINT: 'https://acct.r2.cloudflarestorage.com',
++    R2_ACCESS_KEY_ID: 'id',
++    R2_SECRET_ACCESS_KEY: 'secret',
++  };
++
++  it('works locally without a bucket', () => {
++    const env = loadBackupEnv(base);
++    expect(env.BACKUP_RETENTION_DAYS).toBe(30);
++    expect(env.BACKUP_KEEP_MIN).toBe(7);
++  });
++
++  it('requires a backup bucket in production, separate from the rate-sheet bucket', () => {
++    const production = { ...base, NODE_ENV: 'production' };
++    expect(() => loadBackupEnv(production)).toThrow(/BACKUP_BUCKET/);
++    expect(() =>
++      loadBackupEnv({ ...production, ...r2, R2_BUCKET: 'sheets', BACKUP_BUCKET: 'sheets' }),
++    ).toThrow(/separate bucket/);
++    expect(
++      loadBackupEnv({ ...production, ...r2, R2_BUCKET: 'sheets', BACKUP_BUCKET: 'backups' })
++        .BACKUP_BUCKET,
++    ).toBe('backups');
++  });
++});
++
++describe('local backup store', () => {
++  let dir: string | undefined;
++  afterEach(async () => {
++    if (dir) await rm(dir, { recursive: true, force: true });
++  });
++
++  it('stores, lists, downloads with its checksum, and removes', async () => {
++    dir = await mkdtemp(join(tmpdir(), 'msf-store-test-'));
++    const store = new LocalBackupStore(join(dir, 'store'));
++    const source = join(dir, 'in.gz');
++    await writeFile(source, 'archive bytes');
++    const sha256 = await sha256File(source);
++    await store.put('mongodb/marafiq-1.archive.gz', source, { sha256, database: 'marafiq' });
++
++    const listed = await store.list();
++    expect(listed.map((b) => b.key)).toEqual(['mongodb/marafiq-1.archive.gz']);
++    expect(listed[0]?.bytes).toBe(13);
++
++    const out = join(dir, 'out.gz');
++    expect(await store.download('mongodb/marafiq-1.archive.gz', out)).toEqual({
++      sha256,
++      database: 'marafiq',
++    });
++    expect(await readFile(out, 'utf8')).toBe('archive bytes');
++
++    await store.remove('mongodb/marafiq-1.archive.gz');
++    expect(await store.list()).toEqual([]);
++  });
++});
+diff --git a/apps/api/src/scripts/backup-lib.ts b/apps/api/src/scripts/backup-lib.ts
+new file mode 100644
+index 0000000..3d43158
+--- /dev/null
++++ b/apps/api/src/scripts/backup-lib.ts
+@@ -0,0 +1,343 @@
++/**
++ * Shared parts of the backup and restore scripts (docs/DEPLOY.md "Backups").
++ *
++ * Backups are `mongodump --archive --gzip` files. In production they go to
++ * their own private R2 bucket (BACKUP_BUCKET), never the rate-sheet bucket:
++ * a backup holds every lead and quote. In development they go to the
++ * `.local-backups` folder.
++ */
++import { spawn } from 'node:child_process';
++import { createHash } from 'node:crypto';
++import { createReadStream, createWriteStream } from 'node:fs';
++import { chmod, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
++import { join } from 'node:path';
++import { pipeline } from 'node:stream/promises';
++import type { Readable } from 'node:stream';
++import {
++  DeleteObjectCommand,
++  GetObjectCommand,
++  HeadObjectCommand,
++  ListObjectsV2Command,
++  PutObjectCommand,
++  S3Client,
++} from '@aws-sdk/client-s3';
++import { z } from 'zod';
++
++const blank = (value: unknown) =>
++  typeof value === 'string' && value.trim() === '' ? undefined : value;
++const optional = z.preprocess(blank, z.string().optional());
++
++/** Only what the backup job needs, so it can run without the API's secrets. */
++const BackupEnvSchema = z
++  .object({
++    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
++    MONGODB_URI: z.preprocess(blank, z.string({ error: 'is required' }).min(1)),
++    R2_ENDPOINT: optional,
++    R2_ACCESS_KEY_ID: optional,
++    R2_SECRET_ACCESS_KEY: optional,
++    R2_BUCKET: optional,
++    /** Private bucket for backups only. Required in production. */
++    BACKUP_BUCKET: optional,
++    /** Backups older than this are deleted, but the newest BACKUP_KEEP_MIN always stay. */
++    BACKUP_RETENTION_DAYS: z.preprocess(blank, z.coerce.number().int().min(1).default(30)),
++    BACKUP_KEEP_MIN: z.preprocess(blank, z.coerce.number().int().min(1).default(7)),
++    MONGODUMP_PATH: z.preprocess(blank, z.string().default('mongodump')),
++    MONGORESTORE_PATH: z.preprocess(blank, z.string().default('mongorestore')),
++    SENTRY_DSN: optional,
++  })
++  .superRefine((env, context) => {
++    const r2 = env.R2_ENDPOINT && env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY;
++    if (env.NODE_ENV === 'production' && !(r2 && env.BACKUP_BUCKET)) {
++      context.addIssue({
++        code: 'custom',
++        message: 'BACKUP_BUCKET and the R2_* credentials are required in production',
++        path: ['BACKUP_BUCKET'],
++      });
++    }
++    if (env.BACKUP_BUCKET && env.BACKUP_BUCKET === env.R2_BUCKET) {
++      context.addIssue({
++        code: 'custom',
++        message: 'must be a separate bucket from R2_BUCKET (backups hold customer data)',
++        path: ['BACKUP_BUCKET'],
++      });
++    }
++  });
++export type BackupEnv = z.infer<typeof BackupEnvSchema>;
++
++export function loadBackupEnv(source: Record<string, string | undefined> = process.env): BackupEnv {
++  const result = BackupEnvSchema.safeParse(source);
++  if (!result.success) {
++    const problems = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`);
++    throw new Error(`Invalid environment (check .env):\n  ${problems.join('\n  ')}`);
++  }
++  return result.data;
++}
++
++// ---------------------------------------------------------------------------
++// Pure helpers (unit tested in backup-lib.test.ts)
++
++export const BACKUP_PREFIX = 'mongodb/';
++
++/** e.g. mongodb/marafiq-2026-11-17T02-15-00Z.archive.gz (sorts by time). */
++export function backupKey(now: Date): string {
++  const stamp = now
++    .toISOString()
++    .replace(/\.\d{3}Z$/, 'Z')
++    .replace(/:/g, '-');
++  return `${BACKUP_PREFIX}marafiq-${stamp}.archive.gz`;
++}
++
++/** The database named in a connection string, or undefined when it names none. */
++export function databaseFromUri(uri: string): string | undefined {
++  const match = /^mongodb(?:\+srv)?:\/\/[^/]+\/([^?]*)/.exec(uri);
++  const name = match?.[1] ? decodeURIComponent(match[1]) : '';
++  return name === '' ? undefined : name;
++}
++
++/** The host list of a connection string, without user, database or options. */
++export function hostsFromUri(uri: string): string | undefined {
++  return /^mongodb(?:\+srv)?:\/\/(?:[^@/]*@)?([^/?]+)/.exec(uri)?.[1]?.toLowerCase();
++}
++
++/** The connection string with any password replaced, for messages. */
++export function redactUri(uri: string): string {
++  return uri.replace(/\/\/([^:/@]+):[^@]*@/, '//$1:***@');
++}
++
++export interface StoredBackup {
++  key: string;
++  modified: Date;
++  bytes: number;
++}
++
++/**
++ * Which backups to delete: older than the retention period, but never one of
++ * the newest `keepMin` (so a broken schedule cannot empty the bucket).
++ */
++export function backupsToDelete(
++  backups: StoredBackup[],
++  now: Date,
++  retentionDays: number,
++  keepMin: number,
++): string[] {
++  const cutoff = now.getTime() - retentionDays * 24 * 60 * 60 * 1000;
++  return [...backups]
++    .sort((a, b) => b.modified.getTime() - a.modified.getTime())
++    .slice(keepMin)
++    .filter((backup) => backup.modified.getTime() < cutoff)
++    .map((backup) => backup.key);
++}
++
++/** "mongodump version: 100.9.4" -> [100, 9, 4]. */
++export function parseToolVersion(output: string): [number, number, number] | null {
++  const match = /version:\s*r?(\d+)\.(\d+)\.(\d+)/.exec(output);
++  return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
++}
++
++/**
++ * Database Tools 100.3+ read the connection string from a config file, which
++ * keeps the password out of the process list. Older tools need --uri.
++ */
++export function supportsConfigFile(version: [number, number, number] | null): boolean {
++  if (!version) return false;
++  const [major, minor] = version;
++  return major > 100 || (major === 100 && minor >= 3);
++}
++
++// ---------------------------------------------------------------------------
++// Running mongodump / mongorestore
++
++function run(command: string, args: string[]): Promise<{ code: number; output: string }> {
++  return new Promise((resolve, reject) => {
++    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
++    let output = '';
++    child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
++    child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()));
++    child.on('error', reject);
++    child.on('close', (code) => resolve({ code: code ?? 1, output }));
++  });
++}
++
++/**
++ * Runs a MongoDB tool against `uri`. Its own output can echo the connection
++ * string, so on failure only the last lines are returned, with any password
++ * masked.
++ */
++export async function runMongoTool(
++  tool: string,
++  uri: string,
++  args: string[],
++  workDir: string,
++): Promise<string> {
++  const versionOutput = await run(tool, ['--version']).catch(() => {
++    throw new Error(`${tool} was not found. Install MongoDB Database Tools (docs/DEPLOY.md).`);
++  });
++  const version = parseToolVersion(versionOutput.output);
++  let connection: string[];
++  if (supportsConfigFile(version)) {
++    const configPath = join(workDir, 'mongo-tool.yaml');
++    // A JSON string is a valid YAML double-quoted string.
++    await writeFile(configPath, `uri: ${JSON.stringify(uri)}\n`, { mode: 0o600 });
++    await chmod(configPath, 0o600);
++    connection = [`--config=${configPath}`];
++  } else {
++    connection = [`--uri=${uri}`];
++  }
++  const { code, output } = await run(tool, [...connection, ...args]);
++  const safe = output.split(uri).join(redactUri(uri));
++  if (code !== 0) {
++    const tail = safe.trim().split('\n').slice(-5).join('\n');
++    throw new Error(`${tool} exited with code ${code}:\n${tail}`);
++  }
++  return safe;
++}
++
++export async function sha256File(path: string): Promise<string> {
++  const hash = createHash('sha256');
++  await pipeline(createReadStream(path), hash);
++  return hash.digest('hex');
++}
++
++// ---------------------------------------------------------------------------
++// Where backups are kept
++
++export interface BackupMeta {
++  sha256: string;
++  database: string;
++}
++
++export interface BackupStore {
++  readonly name: string;
++  put(key: string, file: string, meta: BackupMeta): Promise<void>;
++  list(): Promise<StoredBackup[]>;
++  download(key: string, file: string): Promise<BackupMeta | null>;
++  remove(key: string): Promise<void>;
++}
++
++export class LocalBackupStore implements BackupStore {
++  readonly name: string;
++  constructor(private readonly dir: string) {
++    this.name = `local folder ${dir}`;
++  }
++
++  private path(key: string): string {
++    return join(this.dir, key.replace(/\//g, '__'));
++  }
++
++  async put(key: string, file: string, meta: BackupMeta): Promise<void> {
++    await mkdir(this.dir, { recursive: true });
++    await pipeline(createReadStream(file), createWriteStream(this.path(key)));
++    await writeFile(`${this.path(key)}.json`, JSON.stringify(meta));
++  }
++
++  async list(): Promise<StoredBackup[]> {
++    let names: string[];
++    try {
++      names = await readdir(this.dir);
++    } catch {
++      return [];
++    }
++    const prefix = BACKUP_PREFIX.replace(/\//g, '__');
++    const backups: StoredBackup[] = [];
++    for (const name of names) {
++      if (!name.startsWith(prefix) || name.endsWith('.json')) continue;
++      const info = await stat(join(this.dir, name));
++      backups.push({ key: name.replace(/__/g, '/'), modified: info.mtime, bytes: info.size });
++    }
++    return backups;
++  }
++
++  async download(key: string, file: string): Promise<BackupMeta | null> {
++    await pipeline(createReadStream(this.path(key)), createWriteStream(file));
++    try {
++      return JSON.parse(await readFile(`${this.path(key)}.json`, 'utf8')) as BackupMeta;
++    } catch {
++      return null;
++    }
++  }
++
++  async remove(key: string): Promise<void> {
++    await rm(this.path(key), { force: true });
++    await rm(`${this.path(key)}.json`, { force: true });
++  }
++}
++
++export class R2BackupStore implements BackupStore {
++  readonly name: string;
++  private readonly client: S3Client;
++
++  constructor(
++    options: { endpoint: string; accessKeyId: string; secretAccessKey: string },
++    private readonly bucket: string,
++  ) {
++    this.name = `R2 bucket ${bucket}`;
++    this.client = new S3Client({
++      region: 'auto',
++      endpoint: options.endpoint,
++      credentials: { accessKeyId: options.accessKeyId, secretAccessKey: options.secretAccessKey },
++    });
++  }
++
++  async put(key: string, file: string, meta: BackupMeta): Promise<void> {
++    const { size } = await stat(file);
++    await this.client.send(
++      new PutObjectCommand({
++        Bucket: this.bucket,
++        Key: key,
++        Body: createReadStream(file),
++        ContentLength: size,
++        ContentType: 'application/gzip',
++        Metadata: { sha256: meta.sha256, database: meta.database },
++      }),
++    );
++  }
++
++  async list(): Promise<StoredBackup[]> {
++    const backups: StoredBackup[] = [];
++    let token: string | undefined;
++    do {
++      const page = await this.client.send(
++        new ListObjectsV2Command({
++          Bucket: this.bucket,
++          Prefix: BACKUP_PREFIX,
++          ContinuationToken: token,
++        }),
++      );
++      for (const item of page.Contents ?? []) {
++        if (item.Key && item.LastModified) {
++          backups.push({ key: item.Key, modified: item.LastModified, bytes: item.Size ?? 0 });
++        }
++      }
++      token = page.IsTruncated ? page.NextContinuationToken : undefined;
++    } while (token);
++    return backups;
++  }
++
++  async download(key: string, file: string): Promise<BackupMeta | null> {
++    const head = await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
++    const object = await this.client.send(new GetObjectCommand({ Bucket: this.bucket, Key: key }));
++    await pipeline(object.Body as Readable, createWriteStream(file));
++    const sha256 = head.Metadata?.sha256;
++    const database = head.Metadata?.database;
++    return sha256 && database ? { sha256, database } : null;
++  }
++
++  async remove(key: string): Promise<void> {
++    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
++  }
++}
++
++export function chooseBackupStore(env: BackupEnv, repoRoot: string): BackupStore {
++  if (env.BACKUP_BUCKET && env.R2_ENDPOINT && env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY) {
++    return new R2BackupStore(
++      {
++        endpoint: env.R2_ENDPOINT,
++        accessKeyId: env.R2_ACCESS_KEY_ID,
++        secretAccessKey: env.R2_SECRET_ACCESS_KEY,
++      },
++      env.BACKUP_BUCKET,
++    );
++  }
++  // loadBackupEnv() has already refused this in production.
++  return new LocalBackupStore(join(repoRoot, '.local-backups'));
++}
+diff --git a/apps/api/src/scripts/backup.ts b/apps/api/src/scripts/backup.ts
+new file mode 100644
+index 0000000..f1497dd
+--- /dev/null
++++ b/apps/api/src/scripts/backup.ts
+@@ -0,0 +1,78 @@
++/**
++ * Nightly database backup (docs/01 section 9, docs/DEPLOY.md "Backups").
++ *
++ *   npm run backup -w @marafiq/api
++ *
++ * 1. mongodump the database in MONGODB_URI to a gzip archive.
++ * 2. Upload it with its SHA-256 to the backup store.
++ * 3. Delete backups past BACKUP_RETENTION_DAYS, keeping the newest BACKUP_KEEP_MIN.
++ *
++ * Exits with code 1 on any failure, so the scheduler marks the run failed; if
++ * SENTRY_DSN is set the failure is reported there too.
++ */
++import { mkdtemp, rm, stat } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import dotenv from 'dotenv';
++import { configureLogger, log } from '../lib/logger.js';
++import { closeMonitoring, initMonitoring, reportError } from '../lib/monitoring.js';
++import {
++  backupKey,
++  backupsToDelete,
++  chooseBackupStore,
++  databaseFromUri,
++  loadBackupEnv,
++  runMongoTool,
++  sha256File,
++} from './backup-lib.js';
++
++const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
++dotenv.config({ path: join(repoRoot, '.env'), quiet: true });
++
++async function main(): Promise<void> {
++  const env = loadBackupEnv();
++  configureLogger({ json: env.NODE_ENV === 'production', silent: false });
++  initMonitoring({ dsn: env.SENTRY_DSN, environment: env.NODE_ENV });
++
++  const fromUri = databaseFromUri(env.MONGODB_URI);
++  // Mongoose uses "test" when the connection string names no database.
++  const database = fromUri ?? 'test';
++  const store = chooseBackupStore(env, repoRoot);
++  const now = new Date();
++  const key = backupKey(now);
++  const workDir = await mkdtemp(join(tmpdir(), 'msf-backup-'));
++  try {
++    const archive = join(workDir, 'backup.archive.gz');
++    await runMongoTool(
++      env.MONGODUMP_PATH,
++      env.MONGODB_URI,
++      [`--archive=${archive}`, '--gzip', ...(fromUri ? [] : [`--db=${database}`])],
++      workDir,
++    );
++    const { size } = await stat(archive);
++    if (size === 0) throw new Error('mongodump produced an empty archive');
++    const sha256 = await sha256File(archive);
++    await store.put(key, archive, { sha256, database });
++    log.info('backup uploaded', { key, bytes: size, database, store: store.name });
++
++    const stale = backupsToDelete(
++      await store.list(),
++      now,
++      env.BACKUP_RETENTION_DAYS,
++      env.BACKUP_KEEP_MIN,
++    );
++    for (const old of stale) await store.remove(old);
++    if (stale.length > 0) log.info('old backups deleted', { count: stale.length });
++  } finally {
++    await rm(workDir, { recursive: true, force: true });
++  }
++}
++
++main()
++  .catch((error: unknown) => {
++    log.error('backup failed', { reason: error instanceof Error ? error.message : 'unknown' });
++    reportError(error, { area: 'backup' });
++    process.exitCode = 1;
++  })
++  .finally(() => void closeMonitoring());
+diff --git a/apps/api/src/scripts/db-indexes.ts b/apps/api/src/scripts/db-indexes.ts
+new file mode 100644
+index 0000000..4330814
+--- /dev/null
++++ b/apps/api/src/scripts/db-indexes.ts
+@@ -0,0 +1,54 @@
++/**
++ * Index maintenance, run by hand (docs/DEPLOY.md "Database indexes").
++ *
++ *   npm run db:indexes -w @marafiq/api          lists what would change
++ *   npm run db:indexes -w @marafiq/api -- --yes creates missing indexes and
++ *                                               drops ones no schema declares
++ *
++ * In production the API only ever creates indexes on startup. Dropping one is
++ * a deliberate step: take a backup first.
++ */
++import { fileURLToPath } from 'node:url';
++import dotenv from 'dotenv';
++import mongoose from 'mongoose';
++// Importing the app registers every model, so all collections are covered.
++import '../app.js';
++import { loadEnv } from '../config/env.js';
++import { connectDb, disconnectDb, syncIndexes } from '../db/connect.js';
++
++dotenv.config({ path: fileURLToPath(new URL('../../../../.env', import.meta.url)), quiet: true });
++
++async function main(): Promise<void> {
++  const apply = process.argv.includes('--yes');
++  const env = loadEnv();
++  await connectDb(env.MONGODB_URI);
++  let changes = 0;
++  for (const name of mongoose.modelNames()) {
++    const { toCreate, toDrop } = await mongoose.model(name).diffIndexes();
++    for (const index of toCreate) {
++      changes += 1;
++      console.log(`${name}: create ${JSON.stringify(index)}`);
++    }
++    for (const index of toDrop) {
++      changes += 1;
++      console.log(`${name}: drop "${index}"`);
++    }
++  }
++  if (changes === 0) {
++    console.log('Indexes already match the schemas.');
++  } else if (!apply) {
++    console.log(`${changes} change(s). Take a backup, then run again with --yes to apply.`);
++  } else {
++    const problems = await syncIndexes({ drop: true });
++    for (const problem of problems) console.error(`Not applied: ${problem}`);
++    console.log(problems.length === 0 ? 'Indexes updated.' : 'Some indexes were not updated.');
++    if (problems.length > 0) process.exitCode = 1;
++  }
++}
++
++main()
++  .catch((error: unknown) => {
++    console.error('Index check failed:', error instanceof Error ? error.message : 'unknown error');
++    process.exitCode = 1;
++  })
++  .finally(() => void disconnectDb());
+diff --git a/apps/api/src/scripts/e2e-seed.ts b/apps/api/src/scripts/e2e-seed.ts
+index f5e1d85..241b1da 100644
+--- a/apps/api/src/scripts/e2e-seed.ts
++++ b/apps/api/src/scripts/e2e-seed.ts
+@@ -99,7 +99,7 @@ export async function resetAndSeed(
+   const refusal = resetRefusal(env, db?.databaseName);
+   if (!db || refusal) throw new Error(refusal ?? 'Not connected to a database.');
+   for (const collection of await db.collections()) await collection.deleteMany({});
+-  await syncIndexes();
++  await syncIndexes({ drop: true });
+ 
+   await runSeed({ env: { SEED_FX_RATE: '75.00' } });
+   await UserModel.create({
+diff --git a/apps/api/src/scripts/restore.ts b/apps/api/src/scripts/restore.ts
+new file mode 100644
+index 0000000..21e97c5
+--- /dev/null
++++ b/apps/api/src/scripts/restore.ts
+@@ -0,0 +1,123 @@
++/**
++ * Restore a backup (docs/DEPLOY.md "Restore").
++ *
++ *   npm run restore -w @marafiq/api -- --list
++ *   npm run restore -w @marafiq/api -- --from latest --target-uri "<uri>" --yes
++ *   npm run restore -w @marafiq/api -- --from <key> --target-uri "<uri>" --yes
++ *
++ * The target is always named on the command line, never taken from
++ * MONGODB_URI, so a restore cannot land on the live database by accident.
++ * Restoring into the same database as MONGODB_URI also needs
++ * --allow-live-database (only for disaster recovery, with the API stopped).
++ *
++ * Collections in the target that are in the backup are dropped and replaced
++ * (mongorestore --drop). The archive's SHA-256 is checked first. After the
++ * restore the document count of every collection is printed.
++ */
++import { mkdtemp, rm } from 'node:fs/promises';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import dotenv from 'dotenv';
++import mongoose from 'mongoose';
++import {
++  chooseBackupStore,
++  databaseFromUri,
++  hostsFromUri,
++  loadBackupEnv,
++  redactUri,
++  runMongoTool,
++  sha256File,
++} from './backup-lib.js';
++
++const repoRoot = fileURLToPath(new URL('../../../../', import.meta.url));
++dotenv.config({ path: join(repoRoot, '.env'), quiet: true });
++
++function flag(name: string): string | undefined {
++  const index = process.argv.indexOf(name);
++  return index === -1 ? undefined : process.argv[index + 1];
++}
++const has = (name: string) => process.argv.includes(name);
++
++async function main(): Promise<void> {
++  const env = loadBackupEnv();
++  const store = chooseBackupStore(env, repoRoot);
++  const backups = (await store.list()).sort((a, b) => b.modified.getTime() - a.modified.getTime());
++
++  if (has('--list')) {
++    console.log(`Backups in ${store.name} (newest first):`);
++    for (const b of backups) {
++      console.log(`  ${b.key}  ${b.modified.toISOString()}  ${(b.bytes / 1024).toFixed(0)} KB`);
++    }
++    if (backups.length === 0) console.log('  (none)');
++    return;
++  }
++
++  const from = flag('--from');
++  const targetUri = flag('--target-uri');
++  if (!from || !targetUri) {
++    throw new Error('Give --from <key|latest> and --target-uri <uri>. Use --list to see backups.');
++  }
++  const key = from === 'latest' ? backups[0]?.key : from;
++  if (!key || !backups.some((b) => b.key === key)) {
++    throw new Error(`No backup "${from}" in ${store.name}. Use --list to see backups.`);
++  }
++
++  const targetDb = databaseFromUri(targetUri);
++  if (!targetDb) throw new Error('--target-uri must name a database, e.g. .../marafiq_restore');
++  const liveDb = databaseFromUri(env.MONGODB_URI) ?? 'test';
++  const sameHost = hostsFromUri(targetUri) === hostsFromUri(env.MONGODB_URI);
++  if (sameHost && targetDb === liveDb && !has('--allow-live-database')) {
++    throw new Error(
++      `The target is the live database (${liveDb}). Restore into another database name, ` +
++        'or add --allow-live-database for disaster recovery with the API stopped.',
++    );
++  }
++
++  console.log(`Restore ${key}`);
++  console.log(`   into ${redactUri(targetUri)}`);
++  console.log('   Collections in the backup are dropped and replaced in the target.');
++  if (!has('--yes')) {
++    console.log('Nothing done. Add --yes to run it.');
++    return;
++  }
++
++  const workDir = await mkdtemp(join(tmpdir(), 'msf-restore-'));
++  try {
++    const archive = join(workDir, 'backup.archive.gz');
++    const meta = await store.download(key, archive);
++    if (!meta) throw new Error('The backup has no checksum record; refusing to restore it.');
++    if ((await sha256File(archive)) !== meta.sha256) {
++      throw new Error('The downloaded backup does not match its checksum; refusing to restore.');
++    }
++    const rename =
++      meta.database === targetDb ? [] : [`--nsFrom=${meta.database}.*`, `--nsTo=${targetDb}.*`];
++    await runMongoTool(
++      env.MONGORESTORE_PATH,
++      targetUri,
++      [`--archive=${archive}`, '--gzip', '--drop', ...rename],
++      workDir,
++    );
++  } finally {
++    await rm(workDir, { recursive: true, force: true });
++  }
++
++  // Counts per collection, to compare with the source (docs/DEPLOY.md).
++  const connection = await mongoose.createConnection(targetUri).asPromise();
++  try {
++    const db = connection.db;
++    if (!db) throw new Error('Could not open the target database');
++    const names = (await db.listCollections().toArray()).map((c) => c.name).sort();
++    console.log('Restored. Documents per collection:');
++    for (const name of names) {
++      console.log(`  ${name}: ${await db.collection(name).countDocuments()}`);
++    }
++  } finally {
++    await connection.close();
++  }
++}
++
++main().catch((error: unknown) => {
++  console.error('Restore failed:', error instanceof Error ? error.message : 'unknown error');
++  process.exitCode = 1;
++});
+diff --git a/apps/api/src/server.ts b/apps/api/src/server.ts
+index 2e9ba4d..2cfbbb6 100644
+--- a/apps/api/src/server.ts
++++ b/apps/api/src/server.ts
+@@ -10,6 +10,8 @@ import { createApp } from './app.js';
+ import { configFromEnv } from './config/app-config.js';
+ import { loadEnv, type Env } from './config/env.js';
+ import { connectDb, disconnectDb, syncIndexes } from './db/connect.js';
++import { configureLogger, errorName, log } from './lib/logger.js';
++import { closeMonitoring, initMonitoring } from './lib/monitoring.js';
+ import {
+   startDocumentProcessingWorker,
+   type DocumentProcessingWorker,
+@@ -55,14 +57,25 @@ function chooseEmail(env: Env): EmailAdapter {
+ 
+ async function main(): Promise<void> {
+   const env = loadEnv();
++  configureLogger({ json: env.NODE_ENV === 'production', silent: false });
++  if (
++    initMonitoring({
++      dsn: env.SENTRY_DSN,
++      environment: env.NODE_ENV,
++      release: env.SENTRY_RELEASE,
++    })
++  ) {
++    log.info('Error reporting: Sentry on.');
++  }
+   await connectDb(env.MONGODB_URI);
+-  for (const problem of await syncIndexes()) {
+-    console.warn(`Index could not be synced (${problem}). Fix the data, then restart.`);
++  // Production never drops an index on restart (db/connect.ts).
++  for (const problem of await syncIndexes({ drop: env.NODE_ENV !== 'production' })) {
++    log.warn('index problem: fix it, then restart', { problem });
+   }
+ 
+   const seeded = await seedFirstAdmin(env);
+   if (seeded === 'created') {
+-    console.log(
++    log.info(
+       'First admin created from SEED_ADMIN_EMAIL. Sign in, set up 2FA, then remove SEED_ADMIN_PASSWORD from .env.',
+     );
+   }
+@@ -71,12 +84,12 @@ async function main(): Promise<void> {
+   const extraction = env.ANTHROPIC_API_KEY
+     ? new AnthropicExtraction(env.ANTHROPIC_API_KEY, env.EXTRACTION_MODEL)
+     : undefined;
+-  console.log(
++  log.info(
+     `Rate sheets: files in ${storage.name}; reading ${extraction ? `with ${extraction.model}` : 'by hand only (no ANTHROPIC_API_KEY)'}.`,
+   );
+ 
+   const email = chooseEmail(env);
+-  console.log(`Email: ${email.name}.`);
++  log.info(`Email: ${email.name}.`);
+ 
+   const host = env.NODE_ENV === 'development' ? '127.0.0.1' : undefined;
+   const config = configFromEnv(env);
+@@ -99,7 +112,7 @@ async function main(): Promise<void> {
+   });
+ 
+   apiServer.on('error', (error) => {
+-    console.error('API server error:', error.message);
++    log.error('API server error', { error: errorName(error) });
+     process.exitCode = 1;
+     void shutdown('server error');
+   });
+@@ -109,16 +122,16 @@ async function main(): Promise<void> {
+     storage,
+     limits: config.documentParserLimits,
+   });
+-  console.warn(
++  log.warn(
+     'Document intelligence: malware scanner is not configured; files will remain unparsed until scanning is available.',
+   );
+-  console.log(`API listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
++  log.info(`API listening on port ${env.PORT} (${env.NODE_ENV})`);
+ }
+ 
+ async function shutdown(reason: string): Promise<void> {
+   if (shuttingDown) return;
+   shuttingDown = true;
+-  console.log(`API shutting down (${reason}).`);
++  log.info(`API shutting down (${reason}).`);
+ 
+   const server = apiServer;
+   if (server?.listening) {
+@@ -127,10 +140,7 @@ async function shutdown(reason: string): Promise<void> {
+         server.close((error) => (error ? reject(error) : resolve()));
+       });
+     } catch (error) {
+-      console.error(
+-        'API HTTP shutdown failed:',
+-        error instanceof Error ? error.message : 'unknown error',
+-      );
++      log.error('API HTTP shutdown failed', { error: errorName(error) });
+       process.exitCode = 1;
+     }
+   }
+@@ -141,10 +151,7 @@ async function shutdown(reason: string): Promise<void> {
+     try {
+       await worker.stop();
+     } catch (error) {
+-      console.error(
+-        'Document processing worker shutdown failed:',
+-        error instanceof Error ? error.name : 'unknown',
+-      );
++      log.error('Document processing worker shutdown failed', { error: errorName(error) });
+       process.exitCode = 1;
+     }
+   }
+@@ -152,25 +159,25 @@ async function shutdown(reason: string): Promise<void> {
+   try {
+     await disconnectDb();
+   } catch (error) {
+-    console.error(
+-      'API database shutdown failed:',
+-      error instanceof Error ? error.message : 'unknown error',
+-    );
++    log.error('API database shutdown failed', { error: errorName(error) });
+     process.exitCode = 1;
+   }
++  await closeMonitoring();
+ }
+ 
+ main().catch((error: unknown) => {
+   // Message only: connection strings and secrets must not reach the logs.
+-  console.error('API failed to start:', error instanceof Error ? error.message : 'unknown error');
++  // Configuration problems name the variable and the reason, never its value
++  // (config/env.ts), so the message is safe and is what the operator needs.
++  log.error('API failed to start', {
++    reason: error instanceof Error ? error.message : 'unknown error',
++  });
+   void disconnectDb()
+     .catch((disconnectError: unknown) => {
+-      console.error(
+-        'API database shutdown failed:',
+-        disconnectError instanceof Error ? disconnectError.message : 'unknown error',
+-      );
++      log.error('API database shutdown failed', { error: errorName(disconnectError) });
+     })
+     .finally(() => {
+       process.exitCode = 1;
++      void closeMonitoring();
+     });
+ });
+diff --git a/apps/api/src/test/helpers.ts b/apps/api/src/test/helpers.ts
+index 5a7552f..23598d8 100644
+--- a/apps/api/src/test/helpers.ts
++++ b/apps/api/src/test/helpers.ts
+@@ -23,6 +23,9 @@ export function testConfig(overrides: Partial<AppConfig> = {}): AppConfig {
+     totpKey: Buffer.alloc(32, 7),
+     secureCookies: true,
+     trustProxy: true, // lets tests pick a client IP with X-Forwarded-For
++    // Off so suites can send many requests; public-limits.test.ts turns them on.
++    publicRateLimits: null,
++    webOrigins: [],
+     accessTtlSeconds: 900,
+     refreshTtlSeconds: 7 * 24 * 3600,
+     mfaTtlSeconds: 300,
+diff --git a/apps/web/functions/api/[[path]].ts b/apps/web/functions/api/[[path]].ts
+new file mode 100644
+index 0000000..eacd806
+--- /dev/null
++++ b/apps/web/functions/api/[[path]].ts
+@@ -0,0 +1,49 @@
++/**
++ * Cloudflare Pages Function: forwards every /api/* request to the API host
++ * (docs/DEPLOY.md). The browser only ever talks to the site's own origin, so
++ * cookies, the PDF preview frame and the content security policy all stay
++ * same-origin, as in development (docs/05 decision 45).
++ *
++ * Pages settings (Settings -> Variables and Secrets):
++ *   API_ORIGIN           https address of the API host, e.g. https://api-xyz.up.railway.app
++ *   ORIGIN_PROXY_SECRET  the same value as the API's ORIGIN_PROXY_SECRET (a secret)
++ */
++
++interface Env {
++  API_ORIGIN: string;
++  ORIGIN_PROXY_SECRET?: string;
++}
++
++interface PagesContext {
++  request: Request;
++  env: Env;
++}
++
++/** Headers a caller could use to pose as the proxy or choose their own client IP. */
++const DROPPED = ['x-forwarded-for', 'x-real-ip', 'forwarded', 'x-origin-secret', 'host'];
++
++export async function onRequest({ request, env }: PagesContext): Promise<Response> {
++  if (!env.API_ORIGIN) {
++    return new Response(
++      JSON.stringify({ error: { code: 'unavailable', message: 'Service unavailable' } }),
++      { status: 503, headers: { 'Content-Type': 'application/json' } },
++    );
++  }
++  const incoming = new URL(request.url);
++  const target = new URL(`${incoming.pathname}${incoming.search}`, env.API_ORIGIN);
++
++  const headers = new Headers(request.headers);
++  for (const name of DROPPED) headers.delete(name);
++  // Cloudflare sets CF-Connecting-IP to the real visitor; the API's rate limits use it.
++  const clientIp = request.headers.get('CF-Connecting-IP');
++  if (clientIp) headers.set('X-Forwarded-For', clientIp);
++  if (env.ORIGIN_PROXY_SECRET) headers.set('X-Origin-Secret', env.ORIGIN_PROXY_SECRET);
++
++  const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
++  return fetch(target, {
++    method: request.method,
++    headers,
++    body: hasBody ? request.body : undefined,
++    redirect: 'manual',
++  });
++}
+diff --git a/apps/web/public/_headers b/apps/web/public/_headers
+new file mode 100644
+index 0000000..ff3c85c
+--- /dev/null
++++ b/apps/web/public/_headers
+@@ -0,0 +1,31 @@
++# Cloudflare Pages response headers for the web app (docs/DEPLOY.md).
++# These apply to the static site only. /api/* is answered by the proxy in
++# functions/api/[[path]].ts, and the API sets its own headers (helmet).
++#
++# Content-Security-Policy: everything is served from this origin. Fonts are
++# self-hosted (@fontsource), the 2FA QR code is a data: image, and staff view
++# supplier PDFs in a same-origin frame from /api. No third-party scripts.
++
++/*
++  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
++  Strict-Transport-Security: max-age=31536000; includeSubDomains
++  X-Content-Type-Options: nosniff
++  X-Frame-Options: DENY
++  Referrer-Policy: strict-origin-when-cross-origin
++  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
++  Cross-Origin-Opener-Policy: same-origin
++
++# Hashed build files never change, so browsers may keep them for a year.
++/assets/*
++  Cache-Control: public, max-age=31536000, immutable
++
++# Customer quote links carry a secret token in the path: never cache, index or
++# pass the address on to another site.
++/q/*
++  Cache-Control: no-store
++  X-Robots-Tag: noindex, nofollow
++  Referrer-Policy: no-referrer
++
++/admin/*
++  Cache-Control: no-store
++  X-Robots-Tag: noindex, nofollow
+diff --git a/apps/web/src/public/InquiryPage.tsx b/apps/web/src/public/InquiryPage.tsx
+index f8d9262..5680320 100644
+--- a/apps/web/src/public/InquiryPage.tsx
++++ b/apps/web/src/public/InquiryPage.tsx
+@@ -89,6 +89,8 @@ export function InquiryPage() {
+   const [failure, setFailure] = useState<string | null>(null);
+   const [done, setDone] = useState<InquiryResponse | null>(null);
+   const summaryRef = useRef<HTMLDivElement>(null);
++  /** Honeypot: hidden from people; a bot that fills it is ignored by the API. */
++  const honeypotRef = useRef<HTMLInputElement>(null);
+   const doneRef = useRef<HTMLHeadingElement>(null);
+ 
+   useEffect(() => {
+@@ -127,6 +129,7 @@ export function InquiryPage() {
+       notes: form.notes,
+       consent: { accepted: true, textVersion: CONSENT_TEXT_VERSION },
+       ...(trip ? { inputs: trip.inputs } : {}),
++      ...(honeypotRef.current?.value ? { website: honeypotRef.current.value } : {}),
+     };
+     setBusy(true);
+     try {
+@@ -202,6 +205,10 @@ export function InquiryPage() {
+       {trip && <TripCard trip={trip} />}
+ 
+       <form noValidate onSubmit={(e) => void submit(e)} className="space-y-4">
++        {/* Honeypot: off-screen, out of the tab order and hidden from screen readers. */}
++        <div aria-hidden="true" className="absolute -start-[10000px] h-px w-px overflow-hidden">
++          <input ref={honeypotRef} type="text" name="website" tabIndex={-1} autoComplete="off" />
++        </div>
+         {errorList.length > 0 && (
+           <div
+             ref={summaryRef}
+diff --git a/apps/web/src/public/quote.test.tsx b/apps/web/src/public/quote.test.tsx
+index 4e8c5c0..342dcaa 100644
+--- a/apps/web/src/public/quote.test.tsx
++++ b/apps/web/src/public/quote.test.tsx
+@@ -146,6 +146,17 @@ describe('quote request form', () => {
+     expect(window.sessionStorage.getItem(PENDING_TRIP_KEY)).toBeNull();
+   });
+ 
++  it('keeps the spam honeypot away from people and assistive technology', async () => {
++    mockApi({ 'GET /public/config': configRoute });
++    const { container } = renderAt('/request-quote?topic=visa');
++    await screen.findByLabelText('Your name');
++    const honeypot = container.querySelector<HTMLInputElement>('input[name="website"]');
++    expect(honeypot).not.toBeNull();
++    expect(honeypot?.tabIndex).toBe(-1);
++    expect(honeypot?.closest('[aria-hidden="true"]')).not.toBeNull();
++    expect(screen.queryByRole('textbox', { name: /website/i })).toBeNull();
++  });
++
+   it('checks the phone and consent before sending', async () => {
+     const fetchMock = mockApi({ 'GET /public/config': configRoute });
+     const ui = userEvent.setup();
+diff --git a/apps/web/tsconfig.json b/apps/web/tsconfig.json
+index ab34cc6..19286a8 100644
+--- a/apps/web/tsconfig.json
++++ b/apps/web/tsconfig.json
+@@ -8,5 +8,5 @@
+     "noEmit": true,
+     "types": ["vite/client", "node"]
+   },
+-  "include": ["src", "e2e", "playwright.config.ts"]
++  "include": ["src", "e2e", "functions", "playwright.config.ts"]
+ }
+diff --git a/docs/05-OPEN-DECISIONS.md b/docs/05-OPEN-DECISIONS.md
+index 8b6953c..bb72de7 100644
+--- a/docs/05-OPEN-DECISIONS.md
++++ b/docs/05-OPEN-DECISIONS.md
+@@ -57,8 +57,8 @@ The AI builder uses the **default** until you change it. Edit this file when you
+ | 41 | Effect of deactivation, password change, 2FA reset | All of that user's sessions end immediately | – |
+ | 42 | Failed-login audit for an unknown email | Recorded without the typed email (people paste passwords into that box) | – |
+ | 43 | Cookies in development | `Secure` flag is off only when `NODE_ENV=development` so http://localhost works in every browser; on in test and production. `SameSite=Strict` everywhere | – |
+-| 44 | Client IP behind a proxy | One proxy hop is trusted in production only. Confirm this matches the host (Railway/VPS + Cloudflare) in Phase 7 | Phase 7 |
+-| 45 | CORS | Not enabled: the web app reaches the API on the same origin (Vite proxy in dev). The allow-list comes in Phase 7 | Phase 7 |
++| 44 | Client IP behind a proxy | Production trusts `TRUST_PROXY_HOPS` proxies (default 1). The Pages Function sets `X-Forwarded-For` to Cloudflare's `CF-Connecting-IP`, and `ORIGIN_PROXY_SECRET` makes the API refuse requests that skip it. The hop count must be confirmed on staging (docs/DEPLOY.md §9 step 4) | Phase 7 (done; confirm on staging) |
++| 45 | CORS | The site and API stay on one origin: Cloudflare Pages serves the web app and forwards `/api/*` to the API host through a Pages Function. An allow-list (`WEB_ORIGIN`) exists for a split deployment and is blank by default | Phase 7 (done) |
+ | 46 | TOTP code reuse inside its 30-second window | Allowed (standard behaviour). Can be tightened in Phase 7 | Phase 7 |
+ 
+ ## Phase 2 decisions made by the builder (review and edit)
+@@ -130,7 +130,7 @@ The AI builder uses the **default** until you change it. Edit this file when you
+ | 100 | `GET /public/hotels` | Active hotels with a row in a published pack that has not ended. "From" prices: the lowest per-person sharing price and the lowest per-room price over those packs, with supplier, pack and issue date. When `showSupplierRates` is off, the SAR figure is hidden and only PKR is shown | Phase 5 |
+ | 101 | Saving calculations | Saved results are immutable: every update path is refused by the model. No public route saves yet; inquiries will save the server-side recalculation in Phase 6 | Phase 6 |
+ | 102 | Calculation hash | SHA-256 over engine version, inputs, rate versions used, FX rate, markup, child/infant settings and the flight estimate used. Not the time, so the same inputs and versions give the same hash | Phase 6 |
+-| 103 | Rate limits on public routes | Not yet; Phase 7 adds them (doc 02 §4: 60/min per IP) | Phase 7 |
++| 103 | Rate limits on public routes | Per client IP, in memory (one API process): 60 requests/min on all `/public` routes; 5 accepted inquiries/hour; 20 not-found quote links per 15 min. Over the limit = HTTP 429 with `Retry-After` | Phase 7 (done) |
+ 
+ ## Phase 5 decisions made by the builder (review and edit)
+ 
+@@ -171,9 +171,15 @@ The AI builder uses the **default** until you change it. Edit this file when you
+ | 136 | Quotes at the same moment (Phase 6 review) | A lead has at most one draft, one sent and one accepted quote. Two staff creating a quote or a new version at once: one succeeds, the other gets 409 `draft_exists` with the winning draft's id. A draft cannot be sent while the customer holds another sent quote for the lead that it does not replace (409 `other_quote_sent`). A lead accepted through one quote cannot be accepted through another (409 `quote_other_accepted`). Kept by re-checking inside the transaction (each change first writes the lead, so two changes conflict and one is retried) and, as the last line, by the unique index `one_live_quote_per_status` on quotes `{leadId, status}` for those three statuses, which also holds on a single server without transactions. It needs MongoDB 6.0 or newer (`$in` in a partial index) | Launch |
+ | 137 | Renewing a link at the same moment as an acceptance | Whichever is stored first wins. Accepted first: the renewal is refused (409 `quote_not_sent`) and the customer's link keeps working. Renewed first: the old link gets the usual 404 and accepts nothing; the new link can be accepted | — |
+ | 138 | A write refused by a unique index that no service expected | Answered as 409 `conflict` ("changed by someone else at the same time"), never 500, and never with the database's message (it names the duplicated value) | — |
++| 139 | Security headers (Phase 7) | API: helmet with no content security policy (it returns JSON and supplier files), `X-Frame-Options: SAMEORIGIN` so staff can preview PDFs in a same-site frame, `Cross-Origin-Resource-Policy: same-site`. Web: strict same-origin policy in `apps/web/public/_headers` (no third-party scripts, styles, fonts or connections) | Phase 7 |
++| 140 | Spam check on inquiries (Phase 7) | Honeypot field `website` (off-screen, out of tab order, hidden from screen readers) or more than two links in the notes: the API answers 201 with a decoy reference and stores and sends nothing | Phase 7 |
++| 141 | Logs (Phase 7) | One line per request: request id, method, route **pattern** (never the URL, which can hold a quote token), status, duration. JSON in production. No names, phones, emails, IPs, bodies or raw driver messages. Successful health checks are not logged | Phase 7 |
++| 142 | Sentry (Phase 7) | API only, on when `SENTRY_DSN` is set. No automatic request capture; every event loses its request, user, breadcrumbs and messages before sending. The web app does not report to Sentry yet | Phase 7 |
++| 143 | Indexes in production (Phase 7) | Start-up creates missing indexes but never drops one; undeclared indexes are logged. `npm run db:indexes -w @marafiq/api -- --yes` drops them on purpose | Phase 7 |
++| 144 | Backups (Phase 7) | `mongodump --archive --gzip` to a separate private R2 bucket with a SHA-256, 30-day retention keeping at least the newest 7. Restore always names its target, checks the checksum, and refuses the live database without `--allow-live-database`. Schedule still to choose (docs/DEPLOY.md §10) | Phase 7 |
+ 
+ ## Open items carried over
+ 
+ - **Duplicate rate-sheet upload** (reported after Phase 3): still seen on the owner's machine after the fix package. Parked at the owner's request (still parked after Phase 5). To check later: the browser Network tab response for the second upload (409 or 201?), the API startup log ("Index could not be synced"), and whether the integrated `documents.service.ts` matches the delivered one.
+-- **Rate limits** on public routes (inquiries 5/hour per IP, 60/min overall): Phase 7.
++- **Rate limits** on public routes (inquiries 5/hour per IP, 60/min overall): done in Phase 7 (decision 103).
+ - **Urdu text** is an AI draft; a native speaker must approve `apps/web/src/locales/ur.json` and the Urdu emails in `apps/api/src/modules/leads/emails.ts` before launch (decision 15).
+diff --git a/docs/DEPLOY.md b/docs/DEPLOY.md
+new file mode 100644
+index 0000000..4d2fd9e
+--- /dev/null
++++ b/docs/DEPLOY.md
+@@ -0,0 +1,276 @@
++# DEPLOY.md: Marafiq Us Safar
++
++How to put the site live, keep it backed up, and restore it. Written in Phase 7 (docs/04).
++
++**Status of this guide:** the code paths it relies on are tested (unit and API tests, plus a local backup and restore against MongoDB 8.0). The hosting steps have **not** been run on a real Cloudflare, Railway or Atlas account yet. Treat the first staging deployment as the test of this guide, and correct it where the real screens differ.
++
++## 1. Shape of the deployment
++
++```
++Browser ──https──▶ Cloudflare Pages  (your-domain.com)
++                     ├─ static site: apps/web/dist, headers from apps/web/public/_headers
++                     └─ /api/*  ──▶ Pages Function apps/web/functions/api/[[path]].ts
++                                      │  adds X-Forwarded-For (real visitor IP)
++                                      │  adds X-Origin-Secret
++                                      ▼
++                              API host (Railway service or small VPS), Node 22
++                                      ├─▶ MongoDB Atlas (replica set, 6.0+)
++                                      ├─▶ Cloudflare R2: rate-sheet bucket (private)
++                                      ├─▶ Resend (email)
++                                      ├─▶ Anthropic API (rate-sheet reading)
++                                      └─▶ Sentry (errors)
++
++Backup job (nightly) ──▶ mongodump ──▶ Cloudflare R2: backup bucket (private, separate)
++```
++
++Why the proxy: the browser only ever talks to `your-domain.com`. Staff cookies, the PDF preview frame on the rate-sheet review page, and the content security policy all stay same-origin, exactly as in development (docs/05 decision 45). CORS is not needed and `WEB_ORIGIN` stays blank.
++
++Why the origin secret: the API host also has its own public address. Without the secret, anyone could call it directly and put a fake IP in `X-Forwarded-For` to dodge the rate limits. With `ORIGIN_PROXY_SECRET` set, the API refuses every request that did not come through the Pages Function (the health check stays open).
++
++**Run exactly one API process.** Login and public rate-limit counters and the document worker live in memory (docs/05 decision 44; `lib/rate-limiter.ts`). Do not scale the API service to more than one instance or replica.
++
++## 2. Accounts you need
++
++| Service | Used for | Notes |
++|---|---|---|
++| Domain registrar | The site address | DNS moved to Cloudflare |
++| Cloudflare | DNS, Pages (web), R2 (files and backups) | Free plan is enough to start |
++| Railway, or a small VPS | The API | Must run one long-lived Node 22 process |
++| MongoDB Atlas | Database | Separate clusters or databases for staging and production |
++| Resend | Email | Sending domain must be verified |
++| Anthropic | Rate-sheet reading | Set a monthly spending cap on the account |
++| Sentry | Error reports | One Node project for the API |
++
++Keep every credential in the host's secret settings. Nothing goes in the repository.
++
++## 3. Database (MongoDB Atlas)
++
++1. Create a cluster for **production** and another cluster or database for **staging**. Atlas clusters are replica sets, which the quote and rate-publishing transactions need. Confirm the version is **6.0 or newer** on the cluster page.
++2. Create one database user per environment with read and write access to its own database only.
++3. Put the database name in the connection string, e.g. `mongodb+srv://user:pass@cluster.mongodb.net/marafiq?retryWrites=true&w=majority`. Without a name, data lands in a database called `test`.
++4. Network access: allow the API host's outbound IP. If the host has no fixed IP, Atlas needs `0.0.0.0/0`; then the long random password is the only barrier, so make it long.
++5. Never point a development `.env` at the production database.
++
++## 4. File storage (Cloudflare R2)
++
++1. Create two **private** buckets, e.g. `marafiq-sheets` (supplier originals) and `marafiq-backups` (database backups). Never turn on public access for either.
++2. Create an R2 API token with **Object Read & Write** limited to `marafiq-sheets` for the API.
++3. Create a second token limited to `marafiq-backups` for the backup job. The API never needs the backups, and the backup job never needs the sheets.
++4. Note the S3 endpoint `https://<account-id>.r2.cloudflarestorage.com`.
++
++## 5. Email (Resend)
++
++1. Add your domain in Resend and create the DNS records it shows (in Cloudflare DNS). Wait until Resend shows the domain as verified.
++2. Create an API key with sending access only.
++3. `MAIL_FROM` must use the verified domain, e.g. `Marafiq Us Safar <quotes@your-domain.com>`.
++
++## 6. The API service
++
++### 6.1 Build and start
++
++| Setting | Value |
++|---|---|
++| Node | 22 (see `.nvmrc`; `engines` requires 22.12+) |
++| Install | `npm ci` |
++| Build | `npm run build` |
++| Start | `npm start -w @marafiq/api` (runs `node apps/api/dist/server.js`) |
++| Health check path | `/api/v1/health` |
++| Instances | **1** |
++
++On Railway: create a service from the GitHub repository with the settings above, and give it a public domain (only the Pages Function will use it). On a VPS: run the same commands under a process manager such as systemd, behind a reverse proxy that terminates HTTPS.
++
++On the first start against an empty database, the API creates the first admin from `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD`. Sign in, set up 2FA, then **delete `SEED_ADMIN_PASSWORD`** from the host's variables and restart.
++
++To load the starting supplier, hotels and FX rate, run `npm run seed` once with the production variables (it only adds what is missing).
++
++### 6.2 API environment variables
++
++| Variable | Production value | Required |
++|---|---|---|
++| `NODE_ENV` | `production` | Yes |
++| `PORT` | Usually set by the host; otherwise `4000` | Host |
++| `MONGODB_URI` | Atlas connection string with the database name (section 3) | Yes |
++| `JWT_SECRET` | `openssl rand -hex 48` | Yes |
++| `JWT_REFRESH_SECRET` | `openssl rand -hex 48`, different from the above | Yes |
++| `TOTP_ENC_KEY` | `openssl rand -hex 32`. Losing or changing it forces every user to set up 2FA again. Store a copy in a password manager. | Yes |
++| `COOKIE_DOMAIN` | Blank. Cookies are then tied to the exact site host, which is tighter. | No |
++| `PUBLIC_SITE_URL` | `https://your-domain.com` (used in quote links) | Yes |
++| `WEB_ORIGIN` | Blank in this set-up (same origin). Only for a split deployment: comma-separated https origins. | No |
++| `TRUST_PROXY_HOPS` | Start at `1`; confirm with section 9, step 4 | Yes (default 1) |
++| `ORIGIN_PROXY_SECRET` | `openssl rand -hex 32`; the same value goes in Pages | Strongly recommended |
++| `R2_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` | Yes |
++| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | The sheets token | Yes |
++| `R2_BUCKET` | `marafiq-sheets` | Yes |
++| `RESEND_API_KEY` | From Resend | Yes |
++| `MAIL_FROM` | `Marafiq Us Safar <quotes@your-domain.com>` | Yes |
++| `STAFF_NOTIFY_EMAIL` | Staff inbox for new inquiries and accepted quotes | No |
++| `ANTHROPIC_API_KEY` | From Anthropic. Blank = sheets entered by hand. | No |
++| `EXTRACTION_MODEL` | `claude-sonnet-5-5` | No |
++| `SENTRY_DSN` | From the Sentry project | Strongly recommended |
++| `SENTRY_RELEASE` | The deployed commit id, if the host provides one | No |
++| `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | First start only; then delete the password | First start |
++| `DOCUMENT_*` | Leave unset (safe defaults) | No |
++
++The API refuses to start in production without R2, Resend and an https `PUBLIC_SITE_URL`, and refuses an http `WEB_ORIGIN`. The start-up error names the variable and the reason, never the value.
++
++## 7. The web app (Cloudflare Pages)
++
++1. Create a Pages project connected to the GitHub repository.
++2. Build settings:
++
++   | Setting | Value |
++   |---|---|
++   | Root directory | `apps/web` |
++   | Build command | `cd ../.. && npm ci && npm run build -w @marafiq/shared && npm run build -w @marafiq/web` |
++   | Build output directory | `dist` |
++   | Environment variable | `NODE_VERSION` = `22` |
++
++   Pages finds the proxy in `apps/web/functions/` and the headers in `dist/_headers` (copied from `apps/web/public/_headers`).
++3. Variables and secrets for the Pages project (production and preview separately):
++
++   | Name | Value |
++   |---|---|
++   | `API_ORIGIN` | The API host's https address, e.g. `https://marafiq-api.up.railway.app` |
++   | `ORIGIN_PROXY_SECRET` (secret) | Same value as the API's `ORIGIN_PROXY_SECRET` |
++
++4. Add the custom domain `your-domain.com` (and `www` if wanted) to the Pages project.
++
++## 8. Error reports (Sentry)
++
++Create a Node.js project and copy its DSN into `SENTRY_DSN`. The API sends only errors it did not expect, plus crashes, and scrubs every event first: no request data, no user, no breadcrumbs and no error messages (`lib/monitoring.ts`). The error class, stack trace, route pattern and request id remain. Turn on an alert for new issues to the staff inbox.
++
++Every API response carries an `X-Request-Id` header, and every log line has the same id, so a customer's report can be matched to one log line and one Sentry event.
++
++## 9. First deployment: checks in order
++
++Do all of this on **staging** first, then repeat on production.
++
++1. **Health:** `https://your-domain.com/api/v1/health` returns `{"status":"ok",...}`.
++2. **Origin lock:** the API host's own address returns 403 for `/api/v1/public/config`, and 200 for `/api/v1/health`.
++3. **Headers:** in the browser developer tools, the home page response shows `Content-Security-Policy`, and the console shows **no** CSP violations on the home, calculator, request-quote, quote and staff pages (including the rate-sheet review page with a PDF open).
++4. **Real visitor IP (`TRUST_PROXY_HOPS`):**
++   1. From a phone on mobile data, submit a test inquiry.
++   2. Signed in as admin, open `https://your-domain.com/api/v1/admin/audit` and find the newest `lead.create` event.
++   3. Its IP must be the phone's public IP (compare with any "what is my IP" site on the phone).
++   4. If it shows a Cloudflare or host address, raise `TRUST_PROXY_HOPS` by one, restart and repeat. If it would accept an address you add yourself with an `X-Forwarded-For` header, lower it.
++5. **Rate limits:** six inquiries from one connection within an hour; the sixth gets "Too many attempts".
++6. **Email:** inquiry acknowledgement and quote email arrive in English and Urdu, from your domain, not in spam.
++7. **Files:** upload a rate sheet; it opens in the review page's frame; the R2 bucket is not publicly readable.
++8. **Sentry:** a test error appears in Sentry with no personal data in it.
++9. **Backup and restore:** run section 10 once by hand, then section 11 into a scratch database, and compare the counts.
++
++## 10. Backups
++
++`npm run backup -w @marafiq/api` (or, on a built copy, `node apps/api/dist/scripts/backup.js`):
++
++1. runs `mongodump --archive --gzip` on the database in `MONGODB_URI`;
++2. uploads it to `BACKUP_BUCKET` as `mongodb/marafiq-<UTC time>.archive.gz`, with its SHA-256;
++3. deletes backups older than `BACKUP_RETENTION_DAYS` (default 30), always keeping the newest `BACKUP_KEEP_MIN` (default 7);
++4. exits with code 1 on any failure, and reports it to Sentry if `SENTRY_DSN` is set.
++
++It needs **MongoDB Database Tools 100.3 or newer** (`mongodump`, `mongorestore`) on the machine that runs it. With 100.3+, the connection string is passed in a private temporary file, not on the command line.
++
++### Backup job variables
++
++| Variable | Value |
++|---|---|
++| `NODE_ENV` | `production` |
++| `MONGODB_URI` | The production connection string (a read-only database user is enough for backups) |
++| `R2_ENDPOINT` | As for the API |
++| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | The **backup** token |
++| `BACKUP_BUCKET` | `marafiq-backups` (must differ from `R2_BUCKET`; leave `R2_BUCKET` unset here) |
++| `BACKUP_RETENTION_DAYS`, `BACKUP_KEEP_MIN` | Optional |
++| `MONGODUMP_PATH`, `MONGORESTORE_PATH` | Only if the tools are not on `PATH` |
++| `SENTRY_DSN` | Optional, for failure alerts |
++
++### Scheduling (choose one; decision APR-12)
++
++- **VPS cron**, nightly at 02:15 Pakistan time (21:15 UTC):
++  ```
++  15 21 * * * cd /srv/marafiq && /usr/bin/node apps/api/dist/scripts/backup.js >> /var/log/marafiq-backup.log 2>&1
++  ```
++- **Railway cron service:** a second service from the same repository, with the backup variables above, start command `node apps/api/dist/scripts/backup.js`, and a cron schedule of `15 21 * * *`. Its image must include MongoDB Database Tools; the default build image does not. **Not yet tried.**
++- **Atlas Cloud Backup** (paid cluster tiers) can replace or complement this. Even then, keep one copy outside Atlas and test a restore.
++
++A backup that has never been restored is not a backup. Do section 11 into a scratch database at least once a month.
++
++## 11. Restore
++
++```
++npm run restore -w @marafiq/api -- --list
++npm run restore -w @marafiq/api -- --from latest --target-uri "mongodb+srv://.../marafiq_restore_check" --yes
++```
++
++- The target is always named on the command line. It is never taken from `MONGODB_URI`.
++- Without `--yes` it only prints what it would do.
++- The archive's SHA-256 is checked before anything is touched; a mismatch stops the restore.
++- If the target database name differs from the backed-up one, collections are renamed on the way in.
++- Collections present in the backup are **dropped and replaced** in the target.
++- At the end it prints the document count of every collection. Compare with the source.
++
++**Disaster recovery into the live database:** stop the API first, then add `--allow-live-database`. Afterwards start the API, sign in, and open a recent quote link to confirm.
++
++Rate-sheet files live in R2, not in the database. A restored database refers to them by key; they are not part of the backup. Do not delete objects from the sheets bucket.
++
++## 12. Database indexes
++
++On start-up in production the API **creates** missing indexes but never **drops** one. An index that no schema declares any more is reported in the logs as `index problem`. To remove it on purpose:
++
++```
++npm run db:indexes -w @marafiq/api          # lists changes
++npm run db:indexes -w @marafiq/api -- --yes # applies them (take a backup first)
++```
++
++## 13. Logs
++
++In production the API writes one JSON object per line to standard output and standard error: `time`, `level`, `msg`, and fields such as `requestId`, `method`, `route`, `status`, `ms`. The route is the pattern (`/api/v1/public/quotes/:token`), never the real address, so quote tokens never reach the logs. No names, phones, emails, IPs or request bodies are logged. Successful health checks are not logged.
++
++## 14. Updating and rolling back
++
++- **Update:** merge to `main`; Pages and the API host rebuild. Watch Sentry and the logs for 15 minutes.
++- **Roll back the web app:** in Pages, promote the previous deployment.
++- **Roll back the API:** redeploy the previous commit on the host.
++- Database changes in this project are additive (new collections, fields and indexes). If a release ever needs a data change, take a backup immediately before it.
++
++## 15. If a secret leaks
++
++| Secret | What to do |
++|---|---|
++| `JWT_SECRET` or `JWT_REFRESH_SECRET` | Replace and restart: every staff member signs in again |
++| `TOTP_ENC_KEY` | Replace only if it leaked: every user must set up 2FA again |
++| `ORIGIN_PROXY_SECRET` | Replace in both the API and Pages at the same time |
++| Database password | Rotate in Atlas; update `MONGODB_URI` in the API and the backup job |
++| R2, Resend, Anthropic, Sentry keys | Revoke in the provider, create a new one, update the host |
++
++## 16. Lost admin 2FA device
++
++If another admin exists, they reset the user from the Users page. **Create a second admin with 2FA before launch** so this is always possible. If the only admin is locked out, a database change is needed; there is no in-app recovery yet.
++
++## 17. Launch checklist
++
++Review this list with the client before launch (docs/04 Phase 7 acceptance). Tick each item with a date.
++
++**Code and tests**
++- [ ] Phases 3 to 7 merged to `main`; CI green, including the audit, `e2e` and `e2e-flow` jobs
++- [ ] `npm audit` reports no high or critical issues
++- [ ] Permission sweep (`apps/api/src/test/permissions.test.ts`) passes
++
++**Infrastructure**
++- [ ] Section 9 checks 1 to 9 pass on staging, then on production
++- [ ] Exactly one API instance
++- [ ] Production and staging use separate databases, buckets and keys
++- [ ] `SEED_ADMIN_PASSWORD` removed after first sign-in
++- [ ] Two admin accounts, both with 2FA
++- [ ] Nightly backup scheduled; one restore tested into a scratch database and counts compared
++- [ ] Sentry alert goes to a monitored inbox
++
++**Content and legal (docs/01, docs/05)**
++- [ ] No `[CLIENT TO PROVIDE]`, `[CLIENT TO CONFIRM]`, `[LICENCE …]`, `[ISSUING AUTHORITY]` or `[LEGAL REVIEW NEEDED]` text left in either language
++- [ ] Company name, licence details and contact details confirmed by the client
++- [ ] Privacy policy, terms, quote terms and consent wording reviewed; consent version raised if the wording changed
++- [ ] Urdu text and Urdu emails reviewed by a native speaker
++- [ ] Supplier pricing assumptions confirmed in writing
++
++**Sign-off**
++- [ ] Owner
++- [ ] Client
+diff --git a/package-lock.json b/package-lock.json
+index d64eb0f..15168aa 100644
+--- a/package-lock.json
++++ b/package-lock.json
+@@ -33,11 +33,13 @@
+         "@anthropic-ai/sdk": "^1.8.0",
+         "@aws-sdk/client-s3": "^3.1166.0",
+         "@marafiq/shared": "*",
++        "@sentry/node": "^11.13.0",
+         "argon2": "^0.45.2",
+         "cookie-parser": "^1.4.7",
+         "dotenv": "^18.0.10",
+         "exceljs": "^4.4.0",
+         "express": "^5.3.0",
++        "helmet": "^8.3.0",
+         "jsonwebtoken": "^9.0.3",
+         "mongoose": "^9.12.1",
+         "multer": "^2.5.0",
+@@ -779,6 +781,7 @@
+       "os": [
+         "aix"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -796,6 +799,7 @@
+       "os": [
+         "android"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -813,6 +817,7 @@
+       "os": [
+         "android"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -830,6 +835,7 @@
+       "os": [
+         "android"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -847,6 +853,7 @@
+       "os": [
+         "darwin"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -864,6 +871,7 @@
+       "os": [
+         "darwin"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -881,6 +889,7 @@
+       "os": [
+         "freebsd"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -898,6 +907,7 @@
+       "os": [
+         "freebsd"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -915,6 +925,7 @@
+       "os": [
+         "linux"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -932,6 +943,7 @@
+       "os": [
+         "linux"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -949,6 +961,7 @@
+       "os": [
+         "linux"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -966,6 +979,7 @@
+       "os": [
+         "linux"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -983,6 +997,7 @@
+       "os": [
+         "linux"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -1000,6 +1015,7 @@
+       "os": [
+         "linux"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -1017,6 +1033,7 @@
+       "os": [
+         "linux"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -1034,6 +1051,7 @@
+       "os": [
+         "linux"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -1051,6 +1069,7 @@
+       "os": [
+         "linux"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -1068,6 +1087,7 @@
+       "os": [
+         "netbsd"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -1085,6 +1105,7 @@
+       "os": [
+         "netbsd"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -1102,6 +1123,7 @@
+       "os": [
+         "openbsd"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -1119,6 +1141,7 @@
+       "os": [
+         "openbsd"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -1136,6 +1159,7 @@
+       "os": [
+         "openharmony"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -1153,6 +1177,7 @@
+       "os": [
+         "sunos"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -1170,6 +1195,7 @@
+       "os": [
+         "win32"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -1187,6 +1213,7 @@
+       "os": [
+         "win32"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -1204,6 +1231,7 @@
+       "os": [
+         "win32"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">=18"
+       }
+@@ -1470,6 +1498,12 @@
+         "url": "https://github.com/sponsors/nzakas"
+       }
+     },
++    "node_modules/@isaacs/nonrecursive-glob-match": {
++      "version": "1.1.0",
++      "resolved": "https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.0.tgz",
++      "integrity": "sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==",
++      "license": "BlueOak-1.0.0"
++    },
+     "node_modules/@jridgewell/gen-mapping": {
+       "version": "0.3.13",
+       "resolved": "https://registry.npmjs.org/@jridgewell/gen-mapping/-/gen-mapping-0.3.13.tgz",
+@@ -1506,7 +1540,6 @@
+       "version": "1.6.0",
+       "resolved": "https://registry.npmjs.org/@jridgewell/sourcemap-codec/-/sourcemap-codec-1.6.0.tgz",
+       "integrity": "sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==",
+-      "dev": true,
+       "license": "MIT"
+     },
+     "node_modules/@jridgewell/trace-mapping": {
+@@ -1602,11 +1635,13 @@
+       "cpu": [
+         "arm64"
+       ],
++      "dev": true,
+       "license": "MIT",
+       "optional": true,
+       "os": [
+         "android"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">= 10"
+       },
+@@ -1622,11 +1657,13 @@
+       "cpu": [
+         "arm64"
+       ],
++      "dev": true,
+       "license": "MIT",
+       "optional": true,
+       "os": [
+         "darwin"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">= 10"
+       },
+@@ -1642,11 +1679,13 @@
+       "cpu": [
+         "x64"
+       ],
++      "dev": true,
+       "license": "MIT",
+       "optional": true,
+       "os": [
+         "darwin"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">= 10"
+       },
+@@ -1662,11 +1701,13 @@
+       "cpu": [
+         "arm"
+       ],
++      "dev": true,
+       "license": "MIT",
+       "optional": true,
+       "os": [
+         "linux"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">= 10"
+       },
+@@ -1682,14 +1723,13 @@
+       "cpu": [
+         "arm64"
+       ],
+-      "libc": [
+-        "glibc"
+-      ],
++      "dev": true,
+       "license": "MIT",
+       "optional": true,
+       "os": [
+         "linux"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">= 10"
+       },
+@@ -1705,14 +1745,13 @@
+       "cpu": [
+         "arm64"
+       ],
+-      "libc": [
+-        "musl"
+-      ],
++      "dev": true,
+       "license": "MIT",
+       "optional": true,
+       "os": [
+         "linux"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">= 10"
+       },
+@@ -1728,14 +1767,13 @@
+       "cpu": [
+         "riscv64"
+       ],
+-      "libc": [
+-        "glibc"
+-      ],
++      "dev": true,
+       "license": "MIT",
+       "optional": true,
+       "os": [
+         "linux"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">= 10"
+       },
+@@ -1751,14 +1789,13 @@
+       "cpu": [
+         "x64"
+       ],
+-      "libc": [
+-        "glibc"
+-      ],
++      "dev": true,
+       "license": "MIT",
+       "optional": true,
+       "os": [
+         "linux"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">= 10"
+       },
+@@ -1774,14 +1811,13 @@
+       "cpu": [
+         "x64"
+       ],
+-      "libc": [
+-        "musl"
+-      ],
++      "dev": true,
+       "license": "MIT",
+       "optional": true,
+       "os": [
+         "linux"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">= 10"
+       },
+@@ -1797,11 +1833,13 @@
+       "cpu": [
+         "arm64"
+       ],
++      "dev": true,
+       "license": "MIT",
+       "optional": true,
+       "os": [
+         "win32"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">= 10"
+       },
+@@ -1817,11 +1855,13 @@
+       "cpu": [
+         "x64"
+       ],
++      "dev": true,
+       "license": "MIT",
+       "optional": true,
+       "os": [
+         "win32"
+       ],
++      "peer": true,
+       "engines": {
+         "node": ">= 10"
+       },
+@@ -1942,6 +1982,310 @@
+         "@otplib/core": "13.6.0"
+       }
+     },
++    "node_modules/@oxc-parser/binding-android-arm-eabi": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-android-arm-eabi/-/binding-android-arm-eabi-0.152.0.tgz",
++      "integrity": "sha512-393VtirINkae4XHBTkq/yQxhOwEr4V+r0et37P2fp+sYZSdYgZTRDPo5Um8vBh0QjMZ+RmaMy4PP0qwr4cTMwA==",
++      "cpu": [
++        "arm"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "android"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-android-arm64": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-android-arm64/-/binding-android-arm64-0.152.0.tgz",
++      "integrity": "sha512-iYFcExATJNZ0rZj0o02THbD1Nc9jAW0nVgIQPee6ejbSASpbZXlIMw8jxtpzaG14JQTWwGSZ6U5dEtRJXE6V3Q==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "android"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-darwin-arm64": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-darwin-arm64/-/binding-darwin-arm64-0.152.0.tgz",
++      "integrity": "sha512-fnU+DfUzi5/rFy0LzmipYRz06PAUUkOS8kCJQ3Eg6oqlunC1XZXoffFqxmdL51RmcbYtUG3P8DVG1U5fckoa2A==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "darwin"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-darwin-x64": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-darwin-x64/-/binding-darwin-x64-0.152.0.tgz",
++      "integrity": "sha512-Y3U2okryWTs7hDld6UhjJwLNf8/do+x4g4C+1U5SiGwrTLwbO83WJYJA8+l9iFSilWBgnfpd/+U76tfeNxUHzA==",
++      "cpu": [
++        "x64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "darwin"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-freebsd-x64": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-freebsd-x64/-/binding-freebsd-x64-0.152.0.tgz",
++      "integrity": "sha512-XkhkRrrPffEw+ZLv/d/5pEni0buxinm/E/N6fLbJCunD1DBbeCTtVP23ESV+4CWCWdSz397asks1ViGslpmWiQ==",
++      "cpu": [
++        "x64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "freebsd"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-linux-arm-gnueabihf": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-0.152.0.tgz",
++      "integrity": "sha512-MLzsRRbdfmdzo6JEhbC1yKU9ItfvM8tEf18HM32jCiNYZEz6J3bRBRl3cTkKR0vBdrk9ZVlcARXtwHccs+epDA==",
++      "cpu": [
++        "arm"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-linux-arm-musleabihf": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-arm-musleabihf/-/binding-linux-arm-musleabihf-0.152.0.tgz",
++      "integrity": "sha512-HHerTEJz7Iy10Ji6BGsk4gqG6PU0UzFuBu91jIEOX89FnrI5ECWSEr7BLpkYQhp7U0QFtMnBhNfQKI0hYZK78w==",
++      "cpu": [
++        "arm"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-linux-arm64-gnu": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-0.152.0.tgz",
++      "integrity": "sha512-9Bb8GyzZ2uSLzRDZ27usaKokr07mxiBe2dDF5b6bd2janmaJTT1gL51UfP7AU30yFiXrJvcRyFKREAgKwZYs0w==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-linux-arm64-musl": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-arm64-musl/-/binding-linux-arm64-musl-0.152.0.tgz",
++      "integrity": "sha512-om7iDMUroI74A/lfRRWY9/Ev3VWrVsrUZ4tyvyh8raBey/sdcfyAD7tYWc+iykAiotnmftyKTpUKFr1QnaBrAQ==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-linux-ppc64-gnu": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-0.152.0.tgz",
++      "integrity": "sha512-Lf1OL2lMTqwDMFC6jnRb30B+WYHKV0XT+bPHcFM6xHtNVwxpobiTzUIvKH6a0LWpvfwyru8Yu6zCGHqqFHH+gg==",
++      "cpu": [
++        "ppc64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-linux-riscv64-gnu": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-riscv64-gnu/-/binding-linux-riscv64-gnu-0.152.0.tgz",
++      "integrity": "sha512-BYWSMQK+YJ9ZILStPcmmiSVq8KEG9Qdq/c4BHPC3rUEq/fEDCVjUIwdj5ZzjgZ9P9is9PKu0tcAXzq1ZXg4urQ==",
++      "cpu": [
++        "riscv64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-linux-riscv64-musl": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-riscv64-musl/-/binding-linux-riscv64-musl-0.152.0.tgz",
++      "integrity": "sha512-d2LqHNNNqdH185sRK5dPKWZu201JrNu9/CRFuVEuT+ht7n/QaVblEMWT9MALQPrDWYvhG10P+NSKJFquDWZ09w==",
++      "cpu": [
++        "riscv64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-linux-s390x-gnu": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-0.152.0.tgz",
++      "integrity": "sha512-8gBeHt5rA/8+pKhHl+zLggfa3L/V/L2at96p7ty6pBE7id6lFO19nFUc15u2PcjC4OYeYK465MKy1fhhbpFIGw==",
++      "cpu": [
++        "s390x"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-linux-x64-gnu": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-x64-gnu/-/binding-linux-x64-gnu-0.152.0.tgz",
++      "integrity": "sha512-ltgrSF6L+yPTVsIdaAyqKq3zTqzj/1VlNbxWZuxAe8flR3sWdyNsKvdXukoO8/ucJbLickhmieRBge+o/e8Ugw==",
++      "cpu": [
++        "x64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-linux-x64-musl": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-linux-x64-musl/-/binding-linux-x64-musl-0.152.0.tgz",
++      "integrity": "sha512-LcMp6BvrBnewSfdkLHoSqidhoAq4syKOTBV5TYHWd+2VnGkfD/nPRRVIzTBt/Lkbt7pfOFDGtkiTntFS0p6sQQ==",
++      "cpu": [
++        "x64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "linux"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-openharmony-arm64": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-openharmony-arm64/-/binding-openharmony-arm64-0.152.0.tgz",
++      "integrity": "sha512-jbhoMCslVxzRCRNQ8TSHxjYdSKRvk8O6ciLVDkahJvmyHDzBqba/bMQHM6ULKj/rgHNNbSzlIiakdx8SEfkJzA==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "openharmony"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-win32-arm64-msvc": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-0.152.0.tgz",
++      "integrity": "sha512-JZYVlhv36mr/nertnRB7vchJECOBb1Lz6lltalILsB+o9M/is+H6BEDRLQKdqA4JKs6NjJszo46+iM5sfwj6jQ==",
++      "cpu": [
++        "arm64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "win32"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-win32-ia32-msvc": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-win32-ia32-msvc/-/binding-win32-ia32-msvc-0.152.0.tgz",
++      "integrity": "sha512-1X9oganvVsunRH0lH10UU05N+H9atpX6WsOybByUjwnfcd3h/0tYwvuv16XuHglrIUOnxV2TodbLVEwwafd64g==",
++      "cpu": [
++        "ia32"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "win32"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
++    "node_modules/@oxc-parser/binding-win32-x64-msvc": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-parser/binding-win32-x64-msvc/-/binding-win32-x64-msvc-0.152.0.tgz",
++      "integrity": "sha512-sw0M80/dn9rcpu+Rqqph/C+MjvDDce6MlXmFjsNQtPEymha0eJy3ml6+foSUTqFfpDIDyHZZ4eoJ43IoMe8bJw==",
++      "cpu": [
++        "x64"
++      ],
++      "license": "MIT",
++      "optional": true,
++      "os": [
++        "win32"
++      ],
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      }
++    },
+     "node_modules/@oxc-project/types": {
+       "version": "0.156.0",
+       "resolved": "https://registry.npmjs.org/@oxc-project/types/-/types-0.156.0.tgz",
+@@ -2277,6 +2621,162 @@
+         "url": "https://paulmillr.com/funding/"
+       }
+     },
++    "node_modules/@sentry/bundler-plugins": {
++      "version": "11.13.0",
++      "resolved": "https://registry.npmjs.org/@sentry/bundler-plugins/-/bundler-plugins-11.13.0.tgz",
++      "integrity": "sha512-MYH2ygxSQDf6Iuh+EmQUX4+ygWKQOWDk4j3N8O2qA9hV/8FDlUa6NSSZh30prWsSas2KJh3+63mZHwltbYYF+g==",
++      "license": "MIT",
++      "dependencies": {
++        "@sentry/core": "11.13.0",
++        "dotenv": "^17.4.2",
++        "glob": "^14.0.3",
++        "magic-string": "~0.30.8 || ^1.0.0",
++        "oxc-parser": "^0.152.0",
++        "sentry": "^0.49.0"
++      },
++      "engines": {
++        "node": ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0"
++      },
++      "peerDependencies": {
++        "rollup": ">=3.2.0",
++        "webpack": ">=5.1.0"
++      },
++      "peerDependenciesMeta": {
++        "rollup": {
++          "optional": true
++        },
++        "webpack": {
++          "optional": true
++        }
++      }
++    },
++    "node_modules/@sentry/bundler-plugins/node_modules/dotenv": {
++      "version": "17.4.2",
++      "resolved": "https://registry.npmjs.org/dotenv/-/dotenv-17.4.2.tgz",
++      "integrity": "sha512-nI4U3TottKAcAD9LLud4Cb7b2QztQMUEfHbvhTH09bqXTxnSie8WnjPALV/WMCrJZ6UV/qHJ6L03OqO3LcdYZw==",
++      "license": "BSD-2-Clause",
++      "engines": {
++        "node": ">=12"
++      },
++      "funding": {
++        "url": "https://dotenvx.com"
++      }
++    },
++    "node_modules/@sentry/bundler-plugins/node_modules/glob": {
++      "version": "14.0.6",
++      "resolved": "https://registry.npmjs.org/glob/-/glob-14.0.6.tgz",
++      "integrity": "sha512-OwXjVP2svY5EyLY75Vek96C8qK43gqrt4xsZ+qSILdnaEiJPXkd62mcfUSNx/TQErQRdu5uM5kF67sfONragKw==",
++      "license": "BlueOak-1.0.0",
++      "dependencies": {
++        "minimatch": "^11.0.5",
++        "minipass": "^7.1.3",
++        "path-scurry": "^3.0.0"
++      },
++      "engines": {
++        "node": "18 || 20 || >=22"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/isaacs"
++      }
++    },
++    "node_modules/@sentry/bundler-plugins/node_modules/minimatch": {
++      "version": "11.0.9",
++      "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.9.tgz",
++      "integrity": "sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q==",
++      "license": "BlueOak-1.0.0",
++      "dependencies": {
++        "@isaacs/nonrecursive-glob-match": "^1.1.0",
++        "brace-expansion": "^5.0.12"
++      },
++      "engines": {
++        "node": "20 || >=22"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/isaacs"
++      }
++    },
++    "node_modules/@sentry/conventions": {
++      "version": "0.33.0",
++      "resolved": "https://registry.npmjs.org/@sentry/conventions/-/conventions-0.33.0.tgz",
++      "integrity": "sha512-5aa3g/VOnMoL8yHbfkYIWBYC3BLgMudgRNBTKNMrcMEj1mE9aKIt/CYCG7sasijhiSU4nTcSEzyM2voIVzLCng==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=14"
++      }
++    },
++    "node_modules/@sentry/core": {
++      "version": "11.13.0",
++      "resolved": "https://registry.npmjs.org/@sentry/core/-/core-11.13.0.tgz",
++      "integrity": "sha512-dRJI8RwAZvtEtW62awlZdSt8EN6fuyb3cTED78A/IgIkhNcAhhR41x+B2GuMOOJ5lrb/dOCuWLBhZwwyHW2/pg==",
++      "license": "MIT",
++      "dependencies": {
++        "@sentry/conventions": "^0.33.0"
++      },
++      "engines": {
++        "node": ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0"
++      }
++    },
++    "node_modules/@sentry/node": {
++      "version": "11.13.0",
++      "resolved": "https://registry.npmjs.org/@sentry/node/-/node-11.13.0.tgz",
++      "integrity": "sha512-Yj9fsfiTKmitluyH7jbGHJox58tSpoRY0318v8EvICDpp4VcCc8Kn36PZFO9chj6ezKQHNGIxxL53O4OF7u1Kg==",
++      "license": "MIT",
++      "dependencies": {
++        "@opentelemetry/api": "^1.9.1",
++        "@sentry/bundler-plugins": "11.13.0",
++        "@sentry/conventions": "^0.33.0",
++        "@sentry/core": "11.13.0",
++        "@sentry/opentelemetry": "11.13.0",
++        "@sentry/server-runtime-injection": "11.13.0",
++        "@sentry/server-utils": "11.13.0"
++      },
++      "engines": {
++        "node": ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0"
++      }
++    },
++    "node_modules/@sentry/opentelemetry": {
++      "version": "11.13.0",
++      "resolved": "https://registry.npmjs.org/@sentry/opentelemetry/-/opentelemetry-11.13.0.tgz",
++      "integrity": "sha512-dhynqfjuL1mSM1SdzsbJvdf2JMjrSw7TdPSYHYH8m1KgAOeUdXBAAxP5M/9663vZ+IYhp0JlVxLxWgVtAh2aIQ==",
++      "license": "MIT",
++      "dependencies": {
++        "@sentry/conventions": "^0.33.0",
++        "@sentry/core": "11.13.0"
++      },
++      "engines": {
++        "node": ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0"
++      },
++      "peerDependencies": {
++        "@opentelemetry/api": "^1.9.0"
++      }
++    },
++    "node_modules/@sentry/server-runtime-injection": {
++      "version": "11.13.0",
++      "resolved": "https://registry.npmjs.org/@sentry/server-runtime-injection/-/server-runtime-injection-11.13.0.tgz",
++      "integrity": "sha512-fX+wXIbIAmu8TNhF5NMtZ21BKw8rPgXKQi7ka2eqx/JOTcdtPr22YaCiKZrljgdP9qzcD8y0oxDPrTz+PzgOmQ==",
++      "license": "MIT",
++      "dependencies": {
++        "@sentry/core": "11.13.0",
++        "@sentry/server-utils": "11.13.0"
++      },
++      "engines": {
++        "node": ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0"
++      }
++    },
++    "node_modules/@sentry/server-utils": {
++      "version": "11.13.0",
++      "resolved": "https://registry.npmjs.org/@sentry/server-utils/-/server-utils-11.13.0.tgz",
++      "integrity": "sha512-572farncJRHPqX3NIczJRwbo00WM8mQiwl7A+1hla3OWtI5KTIFXPC9UjTNqU2Km4angophhmDdK+ZxHCe+SyA==",
++      "license": "MIT",
++      "dependencies": {
++        "@opentelemetry/api": "^1.9.1",
++        "@sentry/conventions": "^0.33.0",
++        "@sentry/core": "11.13.0"
++      },
++      "engines": {
++        "node": ">=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0"
++      }
++    },
+     "node_modules/@smithy/core": {
+       "version": "3.40.0",
+       "resolved": "https://registry.npmjs.org/@smithy/core/-/core-3.40.0.tgz",
+@@ -3694,7 +4194,6 @@
+       "version": "4.0.4",
+       "resolved": "https://registry.npmjs.org/balanced-match/-/balanced-match-4.0.4.tgz",
+       "integrity": "sha512-BLrgEcRTwX2o6gGxGOCNyMvGSp35YofuYzw9h1IMTRmKqttAZZVU67bdb9Pr2vUHA8+j3i2tJfjO6C6+4myGTA==",
+-      "dev": true,
+       "license": "MIT",
+       "engines": {
+         "node": "18 || 20 || >=22"
+@@ -3929,7 +4428,6 @@
+       "version": "5.0.12",
+       "resolved": "https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.12.tgz",
+       "integrity": "sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ==",
+-      "dev": true,
+       "license": "MIT",
+       "dependencies": {
+         "balanced-match": "^4.0.2"
+@@ -6015,6 +6513,18 @@
+         "node": ">= 0.4"
+       }
+     },
++    "node_modules/helmet": {
++      "version": "8.3.0",
++      "resolved": "https://registry.npmjs.org/helmet/-/helmet-8.3.0.tgz",
++      "integrity": "sha512-Qgpiaws3Sm30Av8Eah6sjMCZZwjlBu+E68rhpCWBshY1lb09HtLwj5GviX0OyQIn+ulUS0iX0AxN5n3tLZzz1w==",
++      "license": "MIT",
++      "engines": {
++        "node": ">=18.0.0"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/EvanHahn"
++      }
++    },
+     "node_modules/hermes-estree": {
+       "version": "0.25.1",
+       "resolved": "https://registry.npmjs.org/hermes-estree/-/hermes-estree-0.25.1.tgz",
+@@ -7397,7 +7907,6 @@
+       "version": "1.4.5",
+       "resolved": "https://registry.npmjs.org/magic-string/-/magic-string-1.4.5.tgz",
+       "integrity": "sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w==",
+-      "dev": true,
+       "license": "MIT",
+       "dependencies": {
+         "@jridgewell/sourcemap-codec": "^1.6.0"
+@@ -7542,6 +8051,15 @@
+         "url": "https://github.com/sponsors/ljharb"
+       }
+     },
++    "node_modules/minipass": {
++      "version": "7.1.3",
++      "resolved": "https://registry.npmjs.org/minipass/-/minipass-7.1.3.tgz",
++      "integrity": "sha512-tEBHqDnIoM/1rXME1zgka9g6Q2lcoCkxHLuc7ODJ5BxbP5d4c2Z5cGgtXAku59200Cx7diuHTOYfSBD8n6mm8A==",
++      "license": "BlueOak-1.0.0",
++      "engines": {
++        "node": ">=16 || 14 >=14.17"
++      }
++    },
+     "node_modules/mkdirp": {
+       "version": "0.5.6",
+       "resolved": "https://registry.npmjs.org/mkdirp/-/mkdirp-0.5.6.tgz",
+@@ -8077,6 +8595,51 @@
+         "url": "https://github.com/sponsors/ljharb"
+       }
+     },
++    "node_modules/oxc-parser": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/oxc-parser/-/oxc-parser-0.152.0.tgz",
++      "integrity": "sha512-ZztsZgaCWmPeKYMdoTT5e0oV/oxD1NeLWNR3kAtr/G707cUPYaaozRlVDHLCGnszHJRszN9mJwmPNpqgwloC0A==",
++      "license": "MIT",
++      "dependencies": {
++        "@oxc-project/types": "^0.152.0"
++      },
++      "engines": {
++        "node": "^20.19.0 || >=22.12.0"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/oxc-project"
++      },
++      "optionalDependencies": {
++        "@oxc-parser/binding-android-arm-eabi": "0.152.0",
++        "@oxc-parser/binding-android-arm64": "0.152.0",
++        "@oxc-parser/binding-darwin-arm64": "0.152.0",
++        "@oxc-parser/binding-darwin-x64": "0.152.0",
++        "@oxc-parser/binding-freebsd-x64": "0.152.0",
++        "@oxc-parser/binding-linux-arm-gnueabihf": "0.152.0",
++        "@oxc-parser/binding-linux-arm-musleabihf": "0.152.0",
++        "@oxc-parser/binding-linux-arm64-gnu": "0.152.0",
++        "@oxc-parser/binding-linux-arm64-musl": "0.152.0",
++        "@oxc-parser/binding-linux-ppc64-gnu": "0.152.0",
++        "@oxc-parser/binding-linux-riscv64-gnu": "0.152.0",
++        "@oxc-parser/binding-linux-riscv64-musl": "0.152.0",
++        "@oxc-parser/binding-linux-s390x-gnu": "0.152.0",
++        "@oxc-parser/binding-linux-x64-gnu": "0.152.0",
++        "@oxc-parser/binding-linux-x64-musl": "0.152.0",
++        "@oxc-parser/binding-openharmony-arm64": "0.152.0",
++        "@oxc-parser/binding-win32-arm64-msvc": "0.152.0",
++        "@oxc-parser/binding-win32-ia32-msvc": "0.152.0",
++        "@oxc-parser/binding-win32-x64-msvc": "0.152.0"
++      }
++    },
++    "node_modules/oxc-parser/node_modules/@oxc-project/types": {
++      "version": "0.152.0",
++      "resolved": "https://registry.npmjs.org/@oxc-project/types/-/types-0.152.0.tgz",
++      "integrity": "sha512-oM/5rLBm2tPkg0iBgkH/FOeR3PCDpY19GTgAZjMFM8h9WI9VW7cLgzp6nwtarYKmovavIQZ+Fe/RKX/8C8O/Rw==",
++      "license": "MIT",
++      "funding": {
++        "url": "https://github.com/sponsors/oxc-project"
++      }
++    },
+     "node_modules/p-limit": {
+       "version": "3.1.0",
+       "resolved": "https://registry.npmjs.org/p-limit/-/p-limit-3.1.0.tgz",
+@@ -8186,6 +8749,31 @@
+         "node": ">=8"
+       }
+     },
++    "node_modules/path-scurry": {
++      "version": "3.0.0",
++      "resolved": "https://registry.npmjs.org/path-scurry/-/path-scurry-3.0.0.tgz",
++      "integrity": "sha512-1pTbQqH1wIwMi/eleQ5leFTTCkzFsPcgXNjwOA8YGGW/W4/kHT3dssE7Z6NH+zuqNLOzOB0uaD61yl7cAcVhgg==",
++      "license": "BlueOak-1.0.0",
++      "dependencies": {
++        "lru-cache": "^11.0.0",
++        "minipass": "^7.1.2"
++      },
++      "engines": {
++        "node": "18 || 20 || >=22"
++      },
++      "funding": {
++        "url": "https://github.com/sponsors/isaacs"
++      }
++    },
++    "node_modules/path-scurry/node_modules/lru-cache": {
++      "version": "11.5.3",
++      "resolved": "https://registry.npmjs.org/lru-cache/-/lru-cache-11.5.3.tgz",
++      "integrity": "sha512-U4N8FgzmWxc8k1VH8Kr6lQg18U7Fjvby6wXHVRX/ZZ7IwWbRMgrRbP0Wrb5q5NVinryp4SQampHKdvtecItxUg==",
++      "license": "BlueOak-1.0.0",
++      "engines": {
++        "node": "20 || >=22"
++      }
++    },
+     "node_modules/path-to-regexp": {
+       "version": "8.4.2",
+       "resolved": "https://registry.npmjs.org/path-to-regexp/-/path-to-regexp-8.4.2.tgz",
+@@ -9160,6 +9748,18 @@
+         "url": "https://opencollective.com/express"
+       }
+     },
++    "node_modules/sentry": {
++      "version": "0.49.0",
++      "resolved": "https://registry.npmjs.org/sentry/-/sentry-0.49.0.tgz",
++      "integrity": "sha512-9tjS0jTx5FQzhwAGhpcnwvqE0MlQiwJtunsIUNqGkw6E9CBOMbijlamIDUqvZTDtJAveVwa9L5ziP44bOJUzcQ==",
++      "license": "FSL-1.1-Apache-2.0",
++      "bin": {
++        "sentry": "dist/bin.cjs"
++      },
++      "engines": {
++        "node": ">=20.0"
++      }
++    },
+     "node_modules/serve-static": {
+       "version": "2.2.1",
+       "resolved": "https://registry.npmjs.org/serve-static/-/serve-static-2.2.1.tgz",
+diff --git a/package.json b/package.json
+index 9a01505..71f03ff 100644
+--- a/package.json
++++ b/package.json
+@@ -18,7 +18,9 @@
+     "format": "prettier --write .",
+     "seed": "npm run build -w @marafiq/shared && npm run seed -w @marafiq/api",
+     "e2e": "npm run build -w @marafiq/shared && npm run e2e -w @marafiq/web",
+-    "e2e:flow": "npm run build -w @marafiq/shared && npm run e2e:flow -w @marafiq/web"
++    "e2e:flow": "npm run build -w @marafiq/shared && npm run e2e:flow -w @marafiq/web",
++    "backup": "npm run build -w @marafiq/shared && npm run backup -w @marafiq/api",
++    "restore": "npm run build -w @marafiq/shared && npm run restore -w @marafiq/api --"
+   },
+   "devDependencies": {
+     "@eslint/js": "^10.0.1",
+diff --git a/packages/shared/src/schemas/leads.ts b/packages/shared/src/schemas/leads.ts
+index fa35da0..78bef62 100644
+--- a/packages/shared/src/schemas/leads.ts
++++ b/packages/shared/src/schemas/leads.ts
+@@ -67,6 +67,11 @@ export const InquiryBodySchema = z.object({
+   }),
+   /** The calculator inputs; the server prices them again and stores the snapshot. */
+   inputs: CalculateInputSchema.optional(),
++  /**
++   * Honeypot (docs/01 section 9). The form hides this field from people and
++   * assistive technology; only bots fill it. Never stored.
++   */
++  website: z.string().max(500).optional(),
+ });
+ export type InquiryBody = z.input<typeof InquiryBodySchema>;
+ export type InquiryData = z.infer<typeof InquiryBodySchema>;

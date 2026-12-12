@@ -1,0 +1,152 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-urdu: 'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', 'Urdu Typesetting', serif;
+}
+
+:root {
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  color: #1f2937;
+  background: #f7f8f7;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html {
+  scroll-behavior: smooth;
+  background: #f7f8f7;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: #f7f8f7;
+}
+
+button,
+a,
+input,
+textarea,
+select,
+summary {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+summary,
+[role='button'] {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+::selection {
+  background: #c9ead9;
+  color: #0b3b2b;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #edf2ef;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 2px solid #edf2ef;
+  border-radius: 999px;
+  background: #91a79b;
+}
+
+input,
+textarea,
+select {
+  color: inherit;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #94a3b8;
+}
+
+/* Nastaliq script needs a taller line to stay readable. */
+html[lang='ur'] body {
+  font-family: var(--font-urdu);
+  line-height: 2.2;
+}
+
+/*
+ * Screen sizes are handled in the components with Tailwind's breakpoint prefixes,
+ * which are media queries (sm: 640px, md: 768px, lg: 1024px, xl: 1280px).
+ * The media queries below cover what screen width does not.
+ */
+
+/* A device set to reduce motion gets no animations or sliding transitions. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/*
+ * Printing (a customer printing their quote, staff printing a lead): the page
+ * content only, dark text on white paper, without the site header, menus, search
+ * or buttons. Browsers drop background colours when printing, so white text on a
+ * coloured band would vanish; it prints dark instead.
+ */
+@media print {
+  @page {
+    margin: 1.5cm;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  header,
+  nav,
+  [role='search'],
+  button,
+  a[href='#main'] {
+    display: none !important;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .text-white,
+  [class*='text-emerald-50'] {
+    color: #000 !important;
+  }
+  /* Dark bands and shaded overlays go too, in case "print backgrounds" is on. */
+  [class*='bg-emerald-9'],
+  [class*='bg-linear'] {
+    background: none !important;
+  }
+  [class*='shadow'] {
+    box-shadow: none !important;
+  }
+  section,
+  li,
+  tr {
+    break-inside: avoid;
+  }
+}
