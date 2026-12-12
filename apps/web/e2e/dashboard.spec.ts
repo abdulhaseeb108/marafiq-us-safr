@@ -97,9 +97,14 @@ for (const { language, text } of [
   });
 }
 
-test('dashboard uses two columns on a wide screen', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await openDashboard(page, 'en');
-  const lefts = await cardLefts(page, en);
-  expect(new Set(lefts).size).toBe(2);
-});
+for (const { screen, width, columns } of [
+  { screen: 'a tablet', width: 1024, columns: 2 },
+  { screen: 'a wide screen', width: 1280, columns: 4 },
+]) {
+  test(`dashboard uses ${columns} columns on ${screen}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openDashboard(page, 'en');
+    const lefts = await cardLefts(page, en);
+    expect(new Set(lefts).size).toBe(columns);
+  });
+}
